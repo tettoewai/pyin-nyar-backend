@@ -101,19 +101,19 @@ enum KycStatus {
 // ---------- Users & Profiles ----------
 
 model User {
-  id                    String   @id @default(cuid())
-  email                 String?  @unique
-  passwordHash          String?
-  name                  String?
-  userName              String   @unique
-  usernameChangedAt     DateTime?
-  googleId              String?  @unique
-  avatarUrl             String?
-  role                  Role     @default(STUDENT)
-  language              Language @default(BILINGUAL)
-  grade                 Grade?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                String    @id @default(cuid())
+  email             String?   @unique
+  passwordHash      String?
+  name              String?
+  userName          String    @unique
+  usernameChangedAt DateTime?
+  googleId          String?   @unique
+  avatarUrl         String?
+  role              Role      @default(STUDENT)
+  language          Language  @default(BILINGUAL)
+  grade             Grade?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   profile       Profile?
   sessions      Session[]
@@ -126,7 +126,7 @@ model User {
   usageLogs     UsageLog[]
   answers       Answer[]
   studentKyc    StudentKyc?
-  kycReviewed   StudentKyc[] @relation("KycReviewedBy")
+  kycReviewed   StudentKyc[]   @relation("KycReviewedBy")
 }
 
 model Profile {
@@ -143,29 +143,29 @@ model Profile {
 }
 
 model StudentKyc {
-  id              String    @id @default(cuid())
-  userId          String    @unique
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // all encrypted at rest (AES-256-GCM, format: v1:iv:tag:ciphertext base64)
-  dateOfBirth     String
-  gender          String
-  docType         KycDocType      // non-PII enum, can stay plain
-  docNumber       String
-  docNumberIndex  String    @unique // HMAC-SHA256 blind index for lookups/dup checks
-  school          String
-  region          String
-  guardianPhone   String
+  dateOfBirth    String
+  gender         String
+  docType        KycDocType // non-PII enum, can stay plain
+  docNumber      String
+  docNumberIndex String     @unique // HMAC-SHA256 blind index for lookups/dup checks
+  school         String
+  region         String
+  guardianPhone  String
 
-  rejectionNote   String?             // Why it was rejected from admin
-  reviewedById    String?
-  reviewedBy      User?      @relation("KycReviewedBy", fields: [reviewedById], references: [id])
-  reviewedAt      DateTime?
+  rejectionNote String? // Why it was rejected from admin
+  reviewedById  String?
+  reviewedBy    User?     @relation("KycReviewedBy", fields: [reviewedById], references: [id])
+  reviewedAt    DateTime?
 
   preferredSubjects Subject[] @relation("PreferredSubjects")
-  status          KycStatus  @default(PENDING)
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  status            KycStatus @default(PENDING)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }
 
 // ---------- Sessions / Auth ----------
@@ -264,7 +264,7 @@ model Conversation {
   chapter   Chapter?  @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   lessonId  String?
   lesson    Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  language  Language  @default(EN)
+  language  Language  @default(BILINGUAL)
   messages  Message[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -387,21 +387,21 @@ model Answer {
 // ---------- Mastery / Weakness Detection ----------
 
 enum MasteryScope {
-    SUBJECT
-    CHAPTER
-    LESSON
+  SUBJECT
+  CHAPTER
+  LESSON
 }
 
 model MasteryScore {
-  id        String   @id @default(cuid())
+  id        String       @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   scopeType MasteryScope
   scopeId   String
-  score     Float    @default(0) // 0.0 – 1.0
-  attempts  Int      @default(0)
-  lastSeen  DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  score     Float        @default(0) // 0.0 – 1.0
+  attempts  Int          @default(0)
+  lastSeen  DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   @@unique([userId, scopeType, scopeId])
   @@index([userId, scopeType, score])
