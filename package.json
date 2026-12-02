@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "build": "nest build",
+    "build": "pnpm lint && nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\"",
     "dev": "nest start --watch",
