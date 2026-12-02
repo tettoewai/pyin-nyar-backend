@@ -1,271 +1,280 @@
 # Pyin Nyar — Decision Worksheet
 
-Companion to [`PLAN.md`](./PLAN.md) §4 and Appendix C. This file exists so the
-gating decisions can be answered in one pass instead of being rediscovered
-during build. Spec references are to [`FEATURE-SPEC.md`](./FEATURE-SPEC.md).
+Companion to [`PLAN.md`](./PLAN.md) §4 and Appendix C. This file records the
+gating decisions in full; the plan's Appendix C carries the one-line log. Spec
+references are to [`FEATURE-SPEC.md`](./FEATURE-SPEC.md).
 
-**How to use:** pick an option, fill the *Decision* block, then copy the row
-into PLAN.md Appendix C. An unanswered decision keeps its **Plan default** in
-force. Do not leave a decision implicit (plan Appendix C).
+**Status:** all blocking and Phase 0/1 decisions logged 2026-12-02. `D-BUYER` and
+`D-OCR` are deferred by design.
 
 **Status legend:** `OPEN` — unanswered, default applies · `DECIDED` — logged ·
 `DEFERRED` — intentionally postponed, with a deadline.
 
+| ID             | Decision                  | Status   |
+| -------------- | ------------------------- | -------- |
+| D-AUDIENCE     | First student group       | DECIDED  |
+| D-SUBJECTS     | First subjects            | DECIDED  |
+| D-RIGHTS       | Content licence           | DECIDED  |
+| D-BUILD-TARGET | Rebuild location          | DECIDED  |
+| D-LANGUAGE     | Onboarding language order | DECIDED  |
+| D-STACK        | Stack                     | DECIDED  |
+| D-HOST         | Hosting and storage       | DECIDED  |
+| D-LLM          | Model provider            | DECIDED  |
+| D-DEVICES      | Device baseline           | DECIDED  |
+| D-FREE         | Daily free allowance      | DECIDED  |
+| D-BUYER        | Paying customer           | DEFERRED |
+| D-OCR          | OCR viability             | DEFERRED |
+
 ---
 
-## 1. Blocking now
-
-Nothing below Phase 0 starts until the first four are answered; the content
-track can begin in parallel but cannot publish.
+## 1. Product scope
 
 ### D-AUDIENCE — First student group
 
-**Status:** OPEN · **Blocks:** Phase 1 content, onboarding · **Deadline:** before Phase 1
+**Status:** DECIDED · **Blocks:** Phase 1 content, onboarding · **Deadline:** before Phase 1
 **Question:** Which student group do we serve first? (spec §2)
 
-| | Option | Trade-off |
-| --- | --- | --- |
-| A | Grade 12 / matriculation | Highest-stakes demand; narrow, well-defined exam target; content is finite but high-stakes to get wrong |
-| B | Grade 9–11 secondary | Broader funnel; content surface grows fast |
-| C | University / self-learners | Fewer curriculum constraints; weaker "exam" motivation |
+- [x] **A** — Grade 12 / matriculation
+- [ ] B — Grade 9–11 secondary
+- [ ] C — University / self-learners
 
-- [ ] A
-- [ ] B
-- [ ] C
-- [ ] Other: ______________________
+|     | Option                     | Trade-off                                                                                               |
+| --- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| A   | Grade 12 / matriculation   | Highest-stakes demand; narrow, well-defined exam target; content is finite but high-stakes to get wrong |
+| B   | Grade 9–11 secondary       | Broader funnel; content surface grows fast                                                              |
+| C   | University / self-learners | Fewer curriculum constraints; weaker "exam" motivation                                                  |
 
-**Plan default:** A — Grade 12, matriculation.
-**Why it matters:** sets the entire content corpus, the onboarding grade picker,
-and what "exam-ready" means in success metrics (spec §13).
-
-**Decision:** chosen __________ · by __________ · date __________
-**Rationale:**
+**Decision:** A — Grade 12 / matriculation · by Founder / Lead · 2026-12-02
+**Rationale:** Highest exam urgency and the clearest syllabus boundary for the
+MVP. Narrows onboarding grade selection and defines what "exam-ready" means in
+the success metrics (spec §13).
 
 ---
 
 ### D-SUBJECTS — First grades, subjects, curricula
 
-**Status:** OPEN · **Blocks:** content pipeline · **Deadline:** before Phase 1
+**Status:** DECIDED · **Blocks:** content pipeline · **Deadline:** before Phase 1
 **Question:** Which grades, subjects, and curricula do we cover at launch? (spec §2, §5.4)
 
-| | Option | Trade-off |
-| --- | --- | --- |
-| A | Maths, English, one science (3 subjects) | Fits an MVP content budget; covers the common exam mix |
-| B | Maths + English only | Fastest to quality; thinnest coverage |
-| C | Full subject set for one grade | Deep but expensive; risks shipping shallow content everywhere |
+- [x] **A** — Maths, English, Physics
+- [ ] B — Maths + English only
+- [ ] C — Full subject set for one grade
 
-- [ ] A
-- [ ] B
-- [ ] C
-- [ ] Other: ______________________
+|     | Option                         | Trade-off                                                     |
+| --- | ------------------------------ | ------------------------------------------------------------- |
+| A   | Maths, English, Physics        | Fits an MVP content budget; covers the common exam mix        |
+| B   | Maths + English only           | Fastest to quality; thinnest coverage                         |
+| C   | Full subject set for one grade | Deep but expensive; risks shipping shallow content everywhere |
 
-**Plan default:** A — Maths, English, one science (name the science: __________).
-**Why it matters:** every subject spawns import work, a quality baseline, and an
-eval set. This number, not the code, sets the launch date (plan L847).
-
-**Decision:** chosen __________ · by __________ · date __________
-**Rationale:**
+**Decision:** A — Grade 12 Maths, English and Physics · by Founder / Lead · 2026-12-02
+**Rationale:** Maths and English are universal across all matriculation streams.
+Physics validates both conceptual Burmese tutoring and step-by-step LaTeX
+problem-solving early, within a three-subject MVP budget.
 
 ---
 
 ### D-RIGHTS — Content we may legally use
 
-**Status:** OPEN · **Blocks:** first publish · **Deadline:** before any publish
+**Status:** DECIDED · **Blocks:** first publish · **Deadline:** before any publish
 **Question:** Which textbooks and materials can be redistributed, and under what terms? (spec §10, §5.4)
 
-This is the long pole. Start the check now, regardless of the answers above.
+**Chosen model: mixed.**
 
-Per candidate source, record:
+- **Primary — original in-house content (option C).** Bilingual Burmese/English
+  lessons authored to the Grade 12 syllabus: Burmese explanation with inline
+  English technical terms.
+- **Secondary — third-party OER or licensed sources (options A/B).** Admitted
+  only when the source carries **both** documented digital redistribution rights
+  **and** Burmese translation/adaptation rights.
+- **Student uploads are never published.** Pages a learner photographs or uploads
+  under the homework/document tutor (`P2-4`, `P3-1`) stay private to that user.
+
+Per candidate third-party source, record:
 
 - [ ] Title, publisher, edition, year
-- [ ] Licence or written permission on file (link/path): __________
-- [ ] Redistribution explicitly allowed for digital use
-- [ ] Translation / adaptation rights (Burmese editions)
+- [ ] Licence or written permission on file (link/path)
+- [x] Redistribution explicitly allowed for digital use — **required**
+- [x] Translation / adaptation rights (Burmese editions) — **required**
 - [ ] Attribution and notice text required
 - [ ] Expiry or revocation terms
 - [ ] Named owner of the licence record
 
-**Options**
-
-| | Option | Trade-off |
-| --- | --- | --- |
-| A | Only sources with documented redistribution rights | Safe; may be slow to clear |
-| B | Public-domain / OER corpus only | Clearest rights; coverage gaps |
-| C | Original in-house content only | No third-party risk; most authoring work |
-
-- [ ] A
-- [ ] B
-- [ ] C
-- [ ] Mixed (specify): ______________________
-
-**Plan default:** A — only material with documented redistribution rights.
-**Why it matters:** unlicensed content cannot ship. Fixtures may be used for
-build-time testing but must never reach production (plan L795).
-
-**Decision:** chosen __________ · by __________ · date __________
-**Licence record location:** __________
-**Rationale:**
+**Decision:** mixed — C primary (original bilingual in-house lessons) + A/B
+secondary (explicit digital redistribution **and** Burmese translation/adaptation
+rights) · by Founder / Lead · 2026-12-02
+**Licence record location:** `SourceDocument` table in PostgreSQL + `docs/licences/`
+**Rationale:** Myanmar Grade 12 textbooks are printed in English while classroom
+teaching is in Burmese. Authoring original Burmese explanations with inline
+English technical terms avoids copyright infringement, and private uploads of
+learner-owned textbooks cover the gap without publishing anything unlicensed.
 
 ---
 
 ### D-BUILD-TARGET — Where the rebuild happens
 
-**Status:** OPEN · **Blocks:** P0-1 · **Deadline:** before P0-1
+**Status:** DECIDED · **Blocks:** P0-1 · **Deadline:** before P0-1
 **Question:** The plan assumes greenfield. Do we wipe the existing repos in
-place, or scaffold into new directories? *(Not a spec §15 item; added because the
-plan's greenfield assumption conflicts with an existing tree.)*
+place, or scaffold into new directories? _(Not a spec §15 item; added because the
+plan's greenfield assumption conflicts with an existing tree.)_
 
-| | Option | Trade-off |
-| --- | --- | --- |
-| A | Wipe in place | Keeps remotes, CI-less build gate, and env docs; destroys working auth/KYC/content code |
-| B | New directories beside the old | Nothing is lost; two trees to maintain until the old one is retired |
-| C | Fresh repos | Cleanest history; loses remotes, must re-create tooling |
+- [ ] A — Wipe in place
+- [x] **B** — New directories beside the old, selective port of working modules
+- [ ] C — Fresh repos
 
-- [ ] A
-- [ ] B
-- [ ] C
+|     | Option                         | Trade-off                                                           |
+| --- | ------------------------------ | ------------------------------------------------------------------- |
+| A   | Wipe in place                  | Keeps remotes and env docs; destroys working auth/KYC/content code  |
+| B   | New directories beside the old | Nothing is lost; two trees to maintain until the old one is retired |
+| C   | Fresh repos                    | Cleanest history; loses remotes, must re-create tooling             |
 
-**Considered input:** existing backend already has a working auth surface
-(OTP, password, Google, refresh, reset), subject/chapter/lesson CRUD, and
-content tooling. `AGENTS.md` R3 grandfathers several stub modules, so a wipe
-must be an explicit decision, not a side effect.
-
-**Decision:** chosen __________ · by __________ · date __________
-**If B or C:** new paths are __________
-**Rationale:**
+**Decision:** B — new directories beside the old
+(`apps/api`, `apps/mobile`, `apps/admin`), porting the working auth and
+curriculum CRUD surface · by Founder / Lead · 2026-12-02
+**Rationale:** Preserves working OTP, password, Google, refresh, reset and
+subject/chapter/lesson CRUD while isolating the rebuild from grandfathered
+out-of-scope modules (for example KYC), without losing git history.
+**Consequence:** the plan's "greenfield, existing projects are reference only"
+assumption no longer holds — see §6.
 
 ---
 
-## 2. Needed during Phase 0
+## 2. Phase 0 decisions
 
 ### D-LANGUAGE — Onboarding language order
 
-**Status:** OPEN · **Blocks:** P0-3 · **Deadline:** before P0-3
+**Status:** DECIDED · **Blocks:** P0-3 · **Deadline:** before P0-3
 **Question:** Burmese-first, English-first, or user-selectable? (spec §4.8, §5.1)
 
-- [ ] Selectable, Burmese-first onboarding
+- [x] **Selectable, Burmese-first onboarding**
 - [ ] Burmese-first, no English UI at launch
 - [ ] English-first, Burmese added later
 
-**Plan default:** selectable, Burmese-first onboarding.
-**Why it matters:** sets the i18n catalogue shape, the default locale, and the
-Myanmar typography rules in P0-3. Burmese text needs line-height and
-word-breaking treatment that cannot be retrofitted cheaply.
-
-**Decision:** chosen __________ · by __________ · date __________
-**Rationale:**
+**Decision:** selectable, Burmese-first onboarding — Unicode Myanmar default,
+switchable to English or mixed Burmese/English · by Founder / Lead · 2026-12-02
+**Rationale:** Matches learner preference in Myanmar while supporting bilingual
+English exam terminology, and keeps learning progress intact across a language
+switch.
 
 ---
 
 ### D-STACK — Confirm the stack
 
-**Status:** DECIDED (baseline) · **Blocks:** everything · **Deadline:** passed
-**Chosen:** NestJS + Prisma + PostgreSQL (backend) · Expo / React Native (mobile)
-· React + Vite (admin). Logged 2026-12-02 as a continuity choice, not a
-technical bet (plan §4).
+**Status:** DECIDED · **Blocks:** everything · **Deadline:** passed
 
-- [ ] Confirm baseline as-is
-- [ ] Reconsider: ______________________
+- [x] Confirm baseline as-is
+- [ ] Reconsider: —
 
-**Decision:** confirmed __________ · by __________ · date __________
+**Decision:** confirmed NestJS + Prisma + PostgreSQL (backend) · Expo / React
+Native (mobile) · React + Vite (admin) · by Founder / Lead · 2026-12-02
+**Rationale:** Continuity. Baseline, not a technical bet (plan §4).
 
 ---
 
 ### D-HOST — Hosting and object storage
 
-**Status:** OPEN · **Blocks:** P0-1 (infra config) · **Deadline:** before P0-1
-**Question:** Where do the database, API, and learning-material objects live?
+**Status:** DECIDED · **Blocks:** P0-1 (infra config) · **Deadline:** before P0-1
 
-| Piece | Chosen |
-| --- | --- |
-| Postgres host | __________ |
-| API/runtime host | __________ |
-| Object storage (S3-compatible) | __________ |
-| Email/SMS provider (OTP) | __________ |
-| Region (latency to Myanmar) | __________ |
+| Piece            | Chosen                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Postgres host    | Supabase Pro (`ap-southeast-1`, managed Postgres + PgBouncer + daily backups)                                           |
+| API/runtime host | Railway (`ap-southeast-1`) — NestJS API + BullMQ worker + Redis **or** Ubuntu VPS (same region, Docker + Nginx + Redis) |
+| Object storage   | Cloudflare R2 (APAC, S3 API compatible, zero egress)                                                                    |
+| Email/SMS (OTP)  | Resend (email OTP; SMS deferred post-MVP)                                                                               |
+| Region           | Singapore `ap-southeast-1`                                                                                              |
 
-**Plan default:** managed Postgres + S3-compatible storage.
-**Why it matters:** account deletion must remove both rows and objects (spec
-§10, P0-7), which needs a real storage backend from day one. Region choice
-drives the low-bandwidth budget (spec §5.2).
-
-**Decision:** chosen __________ · by __________ · date __________
-**Rationale:**
+**Decision:** Supabase Postgres + Cloudflare R2 + Railway or VPS + Resend, all in
+Singapore `ap-southeast-1` · by Founder / Lead · 2026-12-02
+**Open sub-item:** final API host (Railway vs. VPS) to be fixed at P0-1; both are
+in-region, so nothing else depends on it.
+**Rationale:** Singapore gives roughly 35–55 ms RTT to Yangon, which matters for
+3G SSE streaming (spec §5.2). R2 removes egress cost on repeated image and PDF
+loads and supports deterministic S3 `DeleteObject` for `DELETE /account` (P0-7).
+Email OTP sidesteps Myanmar SMS registration delays and per-message costs.
 
 ---
 
-## 3. Needed during Phase 1
+## 3. Phase 1 decisions
 
 ### D-LLM — Model provider(s)
 
-**Status:** OPEN · **Blocks:** P1-3 (AI adapter) · **Deadline:** before P1-3
-**Question:** Which provider(s) back the tutor, Teach Me, quiz generation, and
-grading? (spec §4.1–4.5)
+**Status:** DECIDED · **Blocks:** P1-3 (AI adapter) · **Deadline:** before P1-3
+**Question:** Which provider(s) back the tutor, Teach Me, quiz generation and grading? (spec §4.1–4.5)
 
-| | Option | Trade-off |
-| --- | --- | --- |
-| A | One primary provider behind a provider-agnostic adapter | Simple; keeps an exit path |
-| B | Two providers, routed by task | Better cost/quality fit; more surface |
-| C | Self-hosted open model | Cost control at volume; ops burden, weaker Burmese |
+- [ ] A — One primary provider behind a provider-agnostic adapter
+- [x] **B** — Two tiers routed by task behind a single `AiProvider` adapter
+- [ ] C — Self-hosted open model
 
-- [ ] A
-- [ ] B
-- [ ] C
+|     | Option                                 | Trade-off                                          |
+| --- | -------------------------------------- | -------------------------------------------------- |
+| A   | One primary, provider-agnostic adapter | Simple; keeps an exit path                         |
+| B   | Two providers, routed by task          | Better cost/quality fit; more surface              |
+| C   | Self-hosted open model                 | Cost control at volume; ops burden, weaker Burmese |
 
-**Also record:** Burmese quality on the eval set __________ · streaming support
-(SSE) __________ · cost per active learner __________ · data-retention terms
-__________.
+**Also recorded:**
 
-**Plan default:** A — one primary, provider-agnostic adapter.
-**Why it matters:** the adapter interface is built in P1-3 and every later AI
-feature depends on its shape. Burmese competence must be proven on an eval set,
-not assumed.
+| Item                    | Answer                                                                   |
+| ----------------------- | ------------------------------------------------------------------------ |
+| Burmese quality         | Validated by a 30-question Grade 12 Burmese/English eval set in P1-3     |
+| Streaming (SSE)         | Required — `token`, `citation`, `usage`, `done`, `error` frames          |
+| Cost per active learner | Tracked as `UsageLog.costMicros`; daily ceiling enforced in P1-8         |
+| Data retention          | Zero-retention / non-training API tier required (minor safety, spec §10) |
 
-**Decision:** chosen __________ · by __________ · date __________
-**Rationale:**
+**Decision:** B — dual-tier routing: a fast/cheap model for classification and
+formatting, a reasoning model for Teach Me and multi-step maths/physics, both
+behind a provider-agnostic `AiProvider` adapter · by Founder / Lead · 2026-12-02
+**Rationale:** Keeps AI unit economics viable for a free tier (spec §5.3) while
+reserving strong Burmese and mathematical reasoning for core tutoring, without
+locking into one vendor.
 
 ---
 
 ### D-DEVICES — Device and network baseline
 
-**Status:** OPEN · **Blocks:** P1-2 (mobile perf budget) · **Deadline:** before P1-2
+**Status:** DECIDED · **Blocks:** P1-2 (mobile perf budget) · **Deadline:** before P1-2
 **Question:** Which devices and network profiles set the performance floor? (spec §5.2)
 
-- [ ] Android mid-range, 3G-class connections
+- [x] **Android mid-range, 3G-class connections**
 - [ ] Android low-end, 2G-class
 - [ ] Mixed Android + iOS
 
-**Record:** min Android version __________ · min RAM __________ · target APK
-size __________ · offline behaviour __________.
+**Recorded:**
 
-**Plan default:** Android mid-range, 3G-class connections.
-**Why it matters:** defines the image, payload, and streaming budgets that every
-content screen must meet.
+| Item                | Answer                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Min Android version | Android 10 (API 29)                                                                                                             |
+| Min RAM             | 3 GB                                                                                                                            |
+| Target APK size     | < 35 MB (AAB, compressed APK)                                                                                                   |
+| Offline behaviour   | Client-side compression (< 300 KB uploads), cache for the last opened lesson, explicit loading / empty / offline / retry states |
 
-**Decision:** chosen __________ · by __________ · date __________
-**Rationale:**
+**Decision:** Android mid-range (Android 10+, 3 GB RAM), 3G-class networks · by
+Founder / Lead · 2026-12-02
+**Rationale:** Reflects the dominant student handset and data profile in
+Myanmar, and enforces lightweight screens, compressed uploads and SSE streaming.
 
 ---
 
 ### D-FREE — Free daily AI allowance
 
-**Status:** OPEN · **Blocks:** P1-8 (quotas) · **Deadline:** before P1-8
-**Question:** How much AI use does a learner get free per day, and what happens
-at the limit? (spec §5.3, §11)
+**Status:** DECIDED · **Blocks:** P1-8 (quotas) · **Deadline:** before P1-8
+**Question:** How much AI use does a learner get free per day, and what happens at the limit? (spec §5.3, §11)
 
-- [ ] Self-serve daily quota per learner — amount: __________
-- [ ] Quota per feature (tutor vs. quiz vs. OCR): __________
-- [ ] No cap, cost controlled elsewhere
+- [x] **Self-serve daily quota** — 25 AI turns/credits per learner, covering Tutor
+      chat, Teach Me turns, homework hints and quiz generations
+- [ ] Quota per feature
+- [ ] No cap
 
-**At-limit behaviour** (spec §5.3 requires remaining usage be visible *before*
-the limit; spec §11): __________
+**Reset:** 00:00 MMT (UTC+6:30) — `Asia/Yangon`.
 
-**Plan default:** self-serve daily quota per learner.
-**Why it matters:** quota shape is baked into the usage-log module and surfaced
-in the UI. Retrofitting per-feature quotas later means a migration.
+**At-limit behaviour:** remaining allowance is shown proactively on Home and in
+the Tutor header _before_ exhaustion. At zero, AI input pauses cleanly with a
+reset countdown, while read-only lessons, past conversations and mistake review
+stay available. Failed AI or OCR calls never deduct quota.
 
-**Decision:** chosen __________ · by __________ · date __________
-**Rationale:**
+**Decision:** self-serve daily quota of 25 AI turns/credits per learner, reset
+00:00 MMT, failures refunded · by Founder / Lead · 2026-12-02
+**Rationale:** One daily allowance avoids early migration complexity, caps
+worst-case daily API spend per free user, and satisfies the transparency
+requirement in spec §5.3.
 
 ---
 
@@ -273,39 +282,54 @@ in the UI. Retrofitting per-feature quotas later means a migration.
 
 ### D-BUYER — Paying customer
 
-**Status:** DEFERRED · **Deadline:** post-MVP · **Plan default:** students first,
-no payments in MVP. *(Payments are deliberately out of plan scope.)*
-
-**Decision:** __________ · by __________ · date __________
+**Status:** DEFERRED · **Deadline:** post-MVP · **Blocks:** nothing in MVP
+**Decision:** deferred; free students first, no payments in MVP (payments remain
+out of plan scope) · by Founder / Lead · 2026-12-02
 
 ### D-OCR — Burmese OCR viability
 
 **Status:** DEFERRED · **Blocks:** P2-5 · **Deadline:** before P2-5 ships
 **Question:** Is Burmese OCR good enough for the homework-photo journey (spec §4.3)?
-
-**Must be answered by:** an eval set, not an opinion.
-**Plan default:** validate with an eval set in P2-5; drop the photo path if it fails.
-
-**Decision:** __________ · by __________ · date __________
+**Decision:** deferred to the P2-5 eval-set gate; the photo path is dropped if the
+eval set fails · by Founder / Lead · 2026-12-02
+**Note:** the P2-4/P3-1 upload path itself is not gated — student uploads stay
+private either way (see D-RIGHTS).
 
 ---
 
-## 5. Sign-off
+## 5. Consequences for the build
 
-Transcribe final answers into PLAN.md Appendix C. A decision is not real until it
-is in that table.
+What these decisions change in the plan. Verify each lands during P0.
 
-| ID | Decision | Chosen | By | Date |
-| --- | --- | --- | --- | --- |
-| D-AUDIENCE | First student group | | | |
-| D-SUBJECTS | First subjects | | | |
-| D-RIGHTS | Content licence | | | |
-| D-BUILD-TARGET | Rebuild location | | | |
-| D-LANGUAGE | Onboarding language order | | | |
-| D-STACK | Stack | NestJS + Prisma + Postgres; Expo; Vite | | 2026-12-02 |
-| D-HOST | Hosting/storage | | | |
-| D-LLM | Model provider | | | |
-| D-DEVICES | Device baseline | | | |
-| D-FREE | Daily free allowance | | | |
-| D-BUYER | Paying customer | | | |
-| D-OCR | OCR viability | | | |
+| Decision                | Concrete effect                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-BUILD-TARGET          | P0-1 creates `apps/api`, `apps/mobile`, `apps/admin` and ports auth + curriculum CRUD; plan §1 "greenfield / reference only" no longer describes the build                                  |
+| D-AUDIENCE + D-SUBJECTS | Curriculum import and eval sets target Grade 12 Maths, English, Physics only; onboarding grade picker can be single-value                                                                   |
+| D-RIGHTS                | A `SourceDocument` provenance record (source, edition, language, publisher, licence) and `docs/licences/` become required before publish; publish must be blocked without both rights flags |
+| D-LANGUAGE              | P0-3 ships Burmese default locale plus a switcher; language switch must preserve progress                                                                                                   |
+| D-HOST                  | P0-1 env config needs Supabase connection (PgBouncer), R2 keys, Resend key; P0-7 deletion must remove R2 objects; Redis/BullMQ now part of runtime                                          |
+| D-LLM                   | P1-3's adapter must expose tier routing and the five SSE frame types; usage logging records cost per turn                                                                                   |
+| D-DEVICES               | P1-2 budget: < 35 MB artifact, < 300 KB uploads, offline states on every content screen                                                                                                     |
+| D-FREE                  | P1-8 `Quota` model keyed by learner + `Asia/Yangon` day boundary, with refunds on failure and a visible meter                                                                               |
+
+---
+
+## 6. Sign-off
+
+Transcribe final answers into [`PLAN.md`](./PLAN.md) Appendix C. A decision is not
+real until it is in that table.
+
+| ID             | Decision                  | Chosen                                                                                     | By             | Date       |
+| -------------- | ------------------------- | ------------------------------------------------------------------------------------------ | -------------- | ---------- |
+| D-AUDIENCE     | First student group       | Grade 12 / matriculation                                                                   | Founder / Lead | 2026-12-02 |
+| D-SUBJECTS     | First subjects            | Maths, English, Physics                                                                    | Founder / Lead | 2026-12-02 |
+| D-RIGHTS       | Content licence           | Mixed: original bilingual in-house + OER/licensed with digital & Burmese adaptation rights | Founder / Lead | 2026-12-02 |
+| D-BUILD-TARGET | Rebuild location          | New directories beside old (`apps/api`, `apps/mobile`, `apps/admin`)                       | Founder / Lead | 2026-12-02 |
+| D-LANGUAGE     | Onboarding language order | Selectable, Burmese-first (Unicode)                                                        | Founder / Lead | 2026-12-02 |
+| D-STACK        | Stack                     | NestJS + Prisma + Postgres; Expo; Vite                                                     | Founder / Lead | 2026-12-02 |
+| D-HOST         | Hosting/storage           | Supabase Postgres + Cloudflare R2 + Railway/VPS + Resend (`ap-southeast-1`)                | Founder / Lead | 2026-12-02 |
+| D-LLM          | Model provider            | Dual-tier routing behind `AiProvider` adapter                                              | Founder / Lead | 2026-12-02 |
+| D-DEVICES      | Device baseline           | Android 10+, 3 GB RAM, < 35 MB APK, 3G-class                                               | Founder / Lead | 2026-12-02 |
+| D-FREE         | Daily free allowance      | 25 AI turns/credits per day (reset 00:00 MMT)                                              | Founder / Lead | 2026-12-02 |
+| D-BUYER        | Paying customer           | Deferred (post-MVP; free students first)                                                   | Founder / Lead | 2026-12-02 |
+| D-OCR          | OCR viability             | Deferred to P2-5 eval gate                                                                 | Founder / Lead | 2026-12-02 |

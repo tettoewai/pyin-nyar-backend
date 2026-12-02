@@ -28,10 +28,10 @@
 
 | Assumption | Value | Why |
 | --- | --- | --- |
-| Build model | Greenfield rebuild | The plan recreates the product from the spec. Existing workspace projects are reference material only; nothing here depends on their current state. |
+| Build model | Rebuild beside the current tree | The rebuild lands in `apps/api`, `apps/mobile`, `apps/admin`. Working auth and curriculum CRUD are ported in; grandfathered out-of-scope modules stay behind. Logged as `D-BUILD-TARGET` (§4). |
 | Stack | NestJS + Prisma + PostgreSQL (backend), Expo/React Native (mobile), React + Vite (admin) | Continuity lowers delivery risk. Logged as `D-STACK` (§4). |
-| Primary audience | High-school / matriculation students | Spec §2 "Initial audience recommendation". |
-| Initial content | 1–3 subjects with legally usable material | Spec §2 and §5.4. Not all subjects at launch. |
+| Primary audience | Grade 12 / matriculation students | Spec §2 "Initial audience recommendation"; logged as `D-AUDIENCE` (§4). |
+| Initial content | Grade 12 Maths, English and Physics | Spec §2 and §5.4; logged as `D-SUBJECTS`. Original bilingual lessons are primary, licensed sources secondary (`D-RIGHTS`). |
 | Team size | 1 developer + part-time content reviewer | Estimates scale linearly; see §17. |
 | Testing | Manual smoke paths + AI eval sets | Reflects the workspace working agreement; see §16. |
 | MVP definition | All of spec §11 "Must have" | §3 below. |
@@ -134,25 +134,27 @@ delete their account.
 
 ---
 
-## 4. Decisions to validate before building (spec §15)
+## 4. Decisions from spec §15
 
-These gate sequencing. The "default" column is what this plan assumes until a
-decision is logged. Each is written up as a fillable worksheet in
-[`DECISIONS.md`](./DECISIONS.md).
+These gate sequencing. Every decision below is logged as of 2026-12-02; the
+"Decided" column records the outcome, and [`DECISIONS.md`](./DECISIONS.md) holds
+the rationale and the options considered. `D-BUYER` and `D-OCR` stay deferred by
+design.
 
-| ID | Decision (spec §15) | Plan default | Blocks | Deadline |
+| ID | Decision (spec §15) | Decided | Blocks | Deadline |
 | --- | --- | --- | --- | --- |
-| D-AUDIENCE | Which student group first? | Grade 12, matriculation | Content, onboarding | Before Phase 1 |
-| D-SUBJECTS | Which grades/subjects/curricula? | 3 subjects (Maths, English, one science) | Content pipeline | Before Phase 1 |
-| D-LANGUAGE | Burmese-first, English-first, or selectable? | Selectable, Burmese-first onboarding | i18n, onboarding | Before P0-3 |
-| D-RIGHTS | Which textbooks can be used legally? | Only material with documented redistribution rights | Publishing | Before first publish |
-| D-DEVICES | Target devices / network profiles | Android mid-range, 3G-class connections | Mobile perf budget | Before P1-2 |
-| D-FREE | What free daily AI allowance? | Self-serve daily quota per learner | Quotas | Before P1-8 |
-| D-BUYER | Parents, students, schools, or mix? | Students first; no payments in MVP | Pricing | Post-MVP |
-| D-OCR | Are Burmese OCR capabilities good enough? | Validate with an eval set in P2-5 | Homework, voice | Before P2-5 ships |
-| D-STACK | Confirm the stack above | Confirmed by continuity | Everything | Before P0-1 |
-| D-LLM | Which model provider(s)? | One primary, provider-agnostic adapter | AI layer | Before P1-3 |
-| D-HOST | Hosting and object storage | Managed Postgres + S3-compatible storage | Infra | Before P0-1 |
+| D-AUDIENCE | Which student group first? | Grade 12 / matriculation | Content, onboarding | Before Phase 1 |
+| D-SUBJECTS | Which grades/subjects/curricula? | Grade 12 Maths, English, Physics | Content pipeline | Before Phase 1 |
+| D-LANGUAGE | Burmese-first, English-first, or selectable? | Selectable, Burmese-first (Unicode default) | i18n, onboarding | Before P0-3 |
+| D-RIGHTS | Which textbooks can be used legally? | Mixed: original bilingual in-house + licensed sources with digital and Burmese adaptation rights | Publishing | Before first publish |
+| D-DEVICES | Target devices / network profiles | Android 10+, 3 GB RAM; 3G-class networks | Mobile perf budget | Before P1-2 |
+| D-FREE | What free daily AI allowance? | 25 AI turns/day per learner, reset 00:00 MMT, failures refunded | Quotas | Before P1-8 |
+| D-BUYER | Parents, students, schools, or mix? | Deferred; free students first, no payments in MVP | Pricing | Post-MVP |
+| D-OCR | Are Burmese OCR capabilities good enough? | Deferred to the P2-5 eval gate | Homework, voice | Before P2-5 ships |
+| D-STACK | Confirm the stack above | NestJS + Prisma + Postgres; Expo; Vite | Everything | Before P0-1 |
+| D-LLM | Which model provider(s)? | Dual-tier routing behind an `AiProvider` adapter | AI layer | Before P1-3 |
+| D-HOST | Hosting and object storage | Supabase Postgres + Cloudflare R2 + Railway/VPS + Resend, `ap-southeast-1` | Infra | Before P0-1 |
+| D-BUILD-TARGET | Where does the rebuild happen? (not spec §15) | New directories beside the old (`apps/*`), porting auth and content CRUD | P0-1 | Before P0-1 |
 
 ---
 
@@ -642,8 +644,8 @@ in the MVP cut.
 
 | ID | Task | Spec ref | Est |
 | --- | --- | --- | --- |
-| P0-1 | Project scaffolding: backend, mobile, admin, env config, migrations baseline | — | 2 |
-| P0-2 | Auth: OTP, password, Google, refresh rotation, logout, reset | §2, §10 | 3 |
+| P0-1 | Project scaffolding: `apps/api`, `apps/mobile`, `apps/admin`, env config, migrations baseline | — | 2 |
+| P0-2 | Auth: OTP, password, Google, refresh rotation, logout, reset — ported from the existing backend | §2, §10 | 3 |
 | P0-3 | i18n catalogue + Myanmar typography rules + language switch | §5.1 | 2 |
 | P0-4 | Design system and navigation shell (Home/Tutor/My Learning/Practice/Profile) | §3 | 1 |
 | P0-5 | Observability, rate limiting, security headers, error envelope | §10, §9 | 1 |
@@ -927,14 +929,15 @@ transcribe the result into this table.
 
 | ID | Decision | Chosen | By | Date | Effect |
 | --- | --- | --- | --- | --- | --- |
-| D-AUDIENCE | First student group | — | — | — | — |
-| D-SUBJECTS | First subjects | — | — | — | — |
-| D-LANGUAGE | Onboarding language order | — | — | — | — |
-| D-RIGHTS | Content licence | — | — | — | — |
-| D-DEVICES | Device baseline | — | — | — | — |
-| D-FREE | Daily free allowance | — | — | — | — |
-| D-BUYER | Paying customer | — | — | — | — |
-| D-OCR | OCR provider/viability | — | — | — | — |
-| D-STACK | Stack | NestJS + Prisma + Postgres; Expo; Vite | — | 2026-12-02 | Baseline |
-| D-LLM | Model provider | — | — | — | — |
-| D-HOST | Hosting/storage | — | — | — | — |
+| D-AUDIENCE | First student group | Grade 12 / matriculation | Founder / Lead | 2026-12-02 | Scopes onboarding and corpus to Grade 12 |
+| D-SUBJECTS | First subjects | Maths, English, Physics | Founder / Lead | 2026-12-02 | Sets the three-subject import and eval baseline |
+| D-LANGUAGE | Onboarding language order | Selectable, Burmese-first (Unicode) | Founder / Lead | 2026-12-02 | Sets Burmese default locale and typography rules |
+| D-RIGHTS | Content licence | Mixed: original bilingual in-house + OER/licensed with digital and Burmese adaptation rights | Founder / Lead | 2026-12-02 | Gates publishing on provenance and translation rights |
+| D-DEVICES | Device baseline | Android 10+, 3 GB RAM, < 35 MB APK, 3G-class | Founder / Lead | 2026-12-02 | Sets mobile payload and compression budgets |
+| D-FREE | Daily free allowance | 25 AI turns/credits per day (reset 00:00 MMT) | Founder / Lead | 2026-12-02 | Defines the quota model and UI meter |
+| D-BUYER | Paying customer | Deferred; free students first | Founder / Lead | 2026-12-02 | Excludes payments from the MVP |
+| D-OCR | OCR provider/viability | Deferred to the P2-5 eval gate | Founder / Lead | 2026-12-02 | Gates the photo-homework path on eval accuracy |
+| D-STACK | Stack | NestJS + Prisma + Postgres; Expo; Vite | Founder / Lead | 2026-12-02 | Baseline confirmed |
+| D-LLM | Model provider | Dual-tier routing behind `AiProvider` adapter | Founder / Lead | 2026-12-02 | Enables small/large model cost routing |
+| D-HOST | Hosting/storage | Supabase Postgres + Cloudflare R2 + Railway/VPS + Resend, `ap-southeast-1` | Founder / Lead | 2026-12-02 | Sets Singapore infra and the S3 deletion target |
+| D-BUILD-TARGET | Rebuild location | New directories beside the old (`apps/api`, `apps/mobile`, `apps/admin`) | Founder / Lead | 2026-12-02 | Preserves auth and CRUD while isolating the rebuild |
