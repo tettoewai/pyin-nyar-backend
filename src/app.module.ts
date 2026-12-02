@@ -15,6 +15,7 @@ import { ProfileModule } from "@/profile/profile.module.js";
 import { QuizModule } from "@/quiz/quiz.module.js";
 import { RolesGuard } from "@/auth/decorators/role.guard.js";
 import { MulterModule } from "@nestjs/platform-express";
+import { validateEnv } from "@/common/env.validation.js";
 
 @Module({
   imports: [
@@ -37,14 +38,7 @@ import { MulterModule } from "@nestjs/platform-express";
     ]),
     ConfigModule.forRoot({
       isGlobal: true,
-      validate: (env: Record<string, unknown>) => {
-        if (env.NODE_ENV === "production" && env.OTP_DEV_LOG === "true") {
-          throw new Error(
-            "Refusing to boot: OTP_DEV_LOG=true is not allowed in production",
-          );
-        }
-        return env;
-      },
+      validate: validateEnv,
     }),
     CryptoModule,
     PrismaModule,

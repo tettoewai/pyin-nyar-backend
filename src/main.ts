@@ -29,7 +29,12 @@ async function bootstrap() {
   }
 
   app.setGlobalPrefix("v1", {
-    exclude: [{ path: "health", method: RequestMethod.GET }],
+    exclude: [
+      { path: "health", method: RequestMethod.GET },
+      // The empty controller path otherwise resolves to `/v1`, leaving `GET /`
+      // a 404 even though the docs treat it as the health alias.
+      { path: "/", method: RequestMethod.GET },
+    ],
   });
 
   app.useSecurityHeaders();
