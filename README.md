@@ -66,12 +66,13 @@ NestJS + Prisma (PostgreSQL) API for the Pyin Nyar app — auth (OTP + JWT sessi
 
 ```bash
 pnpm run dev          # nest start --watch
-pnpm run build        # nest build
+pnpm run build        # pnpm lint && nest build
 pnpm run start:prod   # node dist/main
 pnpm run start:debug  # nest start --debug --watch
 pnpm run lint         # oxlint --type-aware src/
 pnpm run format       # prettier --write "src/**/*.ts"
 pnpm run db:seed
+pnpm run content:lint   # pre-publish corpus checks (local only)
 ```
 
 ## Seed data
@@ -85,7 +86,15 @@ adds a demo dataset so every screen has data to render once the UI is wired up.
 pnpm db:seed                     # admin + curriculum + demo data
 pnpm db:seed:curriculum          # curriculum only
 pnpm db:seed:curriculum --dry-run  # parse the corpus, print a report, no DB
+pnpm content:lint                # corpus integrity checks (local only)
+pnpm content:lint --report       # list every finding
 ```
+
+`content:lint` fails on empty image references, unbalanced `$$` delimiters,
+duplicate headings and lessons with no body. It is expected to fail against the
+current development fixtures; the measured baseline is in
+[`docs/PLAN.md`](docs/PLAN.md) Appendix D. It cannot gate a deploy — the
+`curriculum/` folder is untracked, so Vercel never sees it.
 
 Demo accounts (all password `Passw0rd!` unless noted):
 

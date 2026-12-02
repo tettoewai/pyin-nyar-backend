@@ -16,7 +16,8 @@
     "start:prod": "node dist/main",
     "lint": "oxlint --type-aware src/",
     "db:seed": "tsx prisma/seed.ts",
-    "db:seed:curriculum": "tsx prisma/seed/curriculum/run.ts"
+    "db:seed:curriculum": "tsx prisma/seed/curriculum/run.ts",
+    "content:lint": "tsx prisma/seed/curriculum/lint.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
