@@ -58,11 +58,11 @@ A plausible fake is worse than an honest empty state, because it reads as finish
 
 A document that claims something works, or is fixed, must be re-verified against the tree before you rely on it. Docs go stale: `docs/PLAN.md` still lists D19 as a critical boot failure, but `src/email/email.service.ts` has already replaced the injected `Logger` with a field.
 
-## R7 — Vercel is the CI
+## R7 — No CI is linked yet; keep the gate in `build`
 
-Deploys are built by Vercel on push. Do **not** add `.github/workflows/`, GitHub Actions, or a separate lint, typecheck or test stage.
+No project is linked to Vercel as of 2026-12-02, so `pnpm build` / `npx tsc --noEmit` is the local deploy gate until one is. Do **not** add `.github/workflows/`, GitHub Actions, or a separate lint, typecheck or test stage.
 
-- Vercel runs `install` then `build`, nothing else. A check only blocks a deploy if it is inside the `build` script.
+- Once linked, Vercel runs `install` then `build`, nothing else. A check only blocks a deploy if it is inside the `build` script.
 - `content:lint` cannot gate a deploy: `curriculum/` is untracked, so Vercel never sees it. Run it locally before a seed or publish.
 - The native app is built by EAS, not Vercel. Run `tsc --noEmit` and `expo lint` before merging.
 
