@@ -137,7 +137,8 @@ delete their account.
 ## 4. Decisions to validate before building (spec §15)
 
 These gate sequencing. The "default" column is what this plan assumes until a
-decision is logged.
+decision is logged. Each is written up as a fillable worksheet in
+[`DECISIONS.md`](./DECISIONS.md).
 
 | ID | Decision (spec §15) | Plan default | Blocks | Deadline |
 | --- | --- | --- | --- | --- |
@@ -921,6 +922,8 @@ A feature is done only when:
 ## Appendix C — Decision log
 
 Record decisions here as they are made; do not leave defaults implicit.
+Answer the open questions in [`DECISIONS.md`](./DECISIONS.md) first, then
+transcribe the result into this table.
 
 | ID | Decision | Chosen | By | Date | Effect |
 | --- | --- | --- | --- | --- | --- |
