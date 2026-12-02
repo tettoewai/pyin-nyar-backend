@@ -38,7 +38,9 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  // Tighten the 60s ("long") bucket to 5 requests/minute; the short and
+  // medium buckets registered in AppModule still apply.
+  @Throttle({ long: { limit: 5, ttl: 60000 } })
   @Post("/otp/request")
   requestOtp(@Body() body: RequestOtpDto) {
     return this.otpService.requestOtp(body.email, body.purpose);

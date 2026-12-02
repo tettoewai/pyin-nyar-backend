@@ -1,3 +1,5 @@
+import { EmailService } from "@/email/email.service.js";
+import { PrismaService } from "@/prisma/prisma.service.js";
 import {
   HttpException,
   HttpStatus,
@@ -9,9 +11,6 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { EmailService } from "@/email/email.service.js";
-import { PrismaService } from "@/prisma/prisma.service.js";
-import { NotFoundError } from "rxjs";
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_COOLDOWN_MS = 60 * 1000;
@@ -139,7 +138,10 @@ export class OtpService {
   }
 
   private async sendOtpEmail(email: string, otp: string): Promise<void> {
-    if (this.configService.get<string>("NODE_ENV") !== "production") {
+    if (
+      this.configService.get<string>("NODE_ENV") === "development" &&
+      this.configService.get("OTP_DEV_LOG") === "true"
+    ) {
       this.logger.log(`[DEV] OTP for ${email}: ${otp}`);
       return;
     }

@@ -1,17 +1,22 @@
-# Pyin Nyar — Production Plan
+# Pyin Nyar — Implementation Plan
 
-**Status:** Draft v1.3 · **Created:** 2026-10-30 · **Revised:** 2026-11-15 (Phase 0 defects closed; MVP scope defined in §3.3) · **Owner:** TBD
-**Scope:** Three codebases (`pyin-nyar/` mobile, `pyin-nyar-backend/`, `pyin-nyar-admin/`) from the current commit state to a public store launch and a stable post-launch operating mode.
+**Status:** v2.1 · **Created:** 2026-10-30 · **Revised:** 2026-12-01 (testing policy; boot fixes) · **Owner:** TBD
+**Scope:** three codebases — `pyin-nyar/` (Expo mobile), `pyin-nyar-backend/` (NestJS API), `pyin-nyar-admin/` (Vite SPA) — from the current commit state to a store launch and a stable post-launch operating mode.
 
-**How to use this document**
+**Product source of truth:** [`FEATURE-SPEC.md`](./FEATURE-SPEC.md). It owns the feature list, the MVP must/should/later split, the user journeys and the success metrics. This plan assigns those features to phases, records what exists in the code, and tracks status. [Appendix E](#appendix-e--feature-traceability-spec--plan) is the mapping table, including every place the two documents disagree.
 
-**Product source of truth:** [`FEATURE-SPEC.md`](./FEATURE-SPEC.md) — feature list, MVP must/should/later split, user journeys, and success metrics. This plan assigns those features to phases and tracks their status; [Appendix E](#appendix-e--feature-traceability-spec--plan) is the mapping table, including every place the two documents disagree.
+### How to use this document
 
-- Phases are sequential for the critical path, but workstreams inside a phase run in parallel.
-- Every task has an owner column (`BE`, `MOB`, `ADM`, `CONTENT`, `OPS`) and an acceptance criterion. A task is not done until its acceptance criterion is demonstrably true in staging.
-- Numbers in `Est.` are **solo full-time developer-days**. Multiply by ~1.5 for part-time, divide by ~1.8 for two developers working in parallel with content help.
-- Anything marked **⚠ Decision** must be resolved before the phase that depends on it starts. Recommendations are provided so work is never blocked on an answer.
-- This plan deliberately excludes features that do not strengthen the core loop. See [§20 Post-v1](#20-post-v1-roadmap).
+- Phases are sequential on the critical path; workstreams inside a phase run in parallel.
+- Every task names an owner (`BE`, `MOB`, `ADM`, `CONTENT`, `OPS`) and an acceptance criterion. A task is done when its criterion is demonstrably true in staging — not when the code merges.
+- `Est.` is **solo full-time developer-days**, gross. Tasks overlap inside a phase (the mobile slice is built alongside its API, content work runs next to engineering), so per-task estimates sum above the phase duration. The phase figure is the critical path; the sums are the workload.
+- Anything marked **⚠ Decision** blocks the phase that depends on it. Each has a recommendation so work is never waiting on an answer.
+- Tasks marked **MVP** are the subset that ships first ([§3.3](#33-mvp-definition-minimum-shippable-loop)). Unmarked tasks are v1 or later.
+- Scope is closed by default: adding an item means removing one of equal size ([Appendix C](#appendix-c--working-agreements)).
+
+### Relationship to v1.3
+
+This revision replaces v1.3 (1,983 lines, removed from the working tree on 2026-11-16). It re-verifies the repository state, folds in everything that landed since (curriculum importer, demo seed, `/v1` prefix, health alias, multer registration), and renumbers tasks per phase because the Phase 0 set is largely closed. Every product decision from v1.3 is carried forward unchanged. The old file is recoverable with `git show HEAD:docs/PLAN.md`.
 
 ---
 
@@ -22,22 +27,22 @@
 3. [Definition of production](#3-definition-of-production)
 4. [Target architecture](#4-target-architecture)
 5. [Data model changes](#5-data-model-changes)
-6. [Target API surface (v1)](#6-target-api-surface-v1)
+6. [Target API surface](#6-target-api-surface)
 7. [AI layer design](#7-ai-layer-design)
-8. [Phase 0 — Foundations & blockers](#8-phase-0--foundations--blockers)
-9. [Phase 1 — Curriculum ingestion & onboarding](#9-phase-1--curriculum-ingestion--onboarding)
-10. [Phase 2 — AI Tutor + Teach Me](#10-phase-2--ai-tutor--teach-me)
-11. [Phase 3 — Upload, OCR, photo tutor](#11-phase-3--upload-ocr-photo-tutor)
+8. [Phase 0 — Remaining foundations](#8-phase-0--remaining-foundations)
+9. [Phase 1 — Curriculum & onboarding](#9-phase-1--curriculum--onboarding)
+10. [Phase 2 — Tutor & Teach Me](#10-phase-2--tutor--teach-me)
+11. [Phase 3 — Upload, OCR, homework](#11-phase-3--upload-ocr-homework)
 12. [Phase 4 — Quizzes, attempts, grading](#12-phase-4--quizzes-attempts-grading)
 13. [Phase 5 — Mastery, weakness, study plans](#13-phase-5--mastery-weakness-study-plans)
 14. [Phase 6 — Mobile integration](#14-phase-6--mobile-integration)
-15. [Phase 7 — Gamification & progress](#15-phase-7--gamification--progress)
+15. [Phase 7 — Gamification](#15-phase-7--gamification)
 16. [Phase 8 — Admin application](#16-phase-8--admin-application)
 17. [Phase 9 — Hardening & compliance](#17-phase-9--hardening--compliance)
 18. [Phase 10 — Staging, beta, launch](#18-phase-10--staging-beta-launch)
 19. [Security & compliance](#19-security--compliance)
 20. [Post-v1 roadmap](#20-post-v1-roadmap)
-21. [Testing & AI evaluation](#21-testing--ai-evaluation)
+21. [Quality assurance (no automated tests)](#21-quality-assurance-no-automated-tests)
 22. [Observability](#22-observability)
 23. [Infrastructure & environments](#23-infrastructure--environments)
 24. [CI/CD & release engineering](#24-cicd--release-engineering)
@@ -50,234 +55,248 @@
 
 ## 1. Executive summary
 
-The product thesis is correct and the data model was built for it. What exists today is a **production-shaped identity + KYC + curriculum-shell backend** and a **polished mobile demo**. The learning loop — `content → tutor → practice → assessment → weakness detection → recommendation → repeat` — is not functional end to end.
+The data model was built for this product; the learning loop was not built at all. Today the repository is a **production-shaped identity + KYC + curriculum-shell API**, a **polished mobile demo** whose data is hardcoded, and an admin app that is still the Vite template.
 
-**The plan in one paragraph:** Spend two weeks fixing the correctness and security bugs that would poison every feature built on top of them, and add the missing curriculum read/write surface. Then ingest the new Grade 12 corpus into the curriculum model, and build four vertical slices in this order: **AI tutor + Teach Me → photo homework → quiz/attempt/grading → mastery/study plan**. Each slice ships backend, mobile UI, and tests together, and each slice must work against published curriculum content before the next starts. Admin, hardening, observability, and release engineering are built alongside, not bolted on at the end. Voice, a dedicated English tutor, parents, and classrooms are explicitly deferred.
+The loop the product depends on — `content → tutor → practice → assessment → weakness → recommendation → repeat` — has no runtime behind it: no model provider, no conversation service, no upload/OCR, no grading, no mastery computation.
 
-**New input (2026-10-30):** five Grade 12 textbook bundles are now in the workspace root (`curriculum/`) — full markdown transcripts, a TOC/page map, and extracted page images for Myanmar, English, Maths, Physics, and Chemistry. Three are substantially complete (Myanmar, English, Maths); Physics is **table-of-contents only**; Chemistry is **partial (pp. 20–40)**. This removes the "author the curriculum outline" work and gives the AI real grounding material, but it adds a content ingestion/QA pipeline and makes the **licensing question urgent** (the books carry a Ministry copyright notice). See [§2.5](#25-curriculum-corpus-added-2026-10-30) for the inventory and [§9](#9-phase-1--curriculum-ingestion--onboarding) for the revised phase.
+**The plan in one paragraph:** close the small set of remaining correctness and boot blockers, then build four vertical slices in order — **tutor + Teach Me → photo homework → quiz/attempt/grading → mastery** — each shipped end to end (API, mobile screen, manual staging check) against real ingested Grade 12 content before the next starts. Admin, hardening and release engineering are built alongside, not bolted on at the end. Voice, a dedicated English tutor, parents and classrooms are explicitly out of v1.
 
-**Timeline (solo, full-time):** 20 weeks to public launch, 22 with contingency. Two developers plus a content editor: 12–14 weeks. Part-time solo: 30–34 weeks. Start date assumed **2026-11-02**, so target launch **2027-03-22**, with a two-week buffer. This is **later than the March matric exam window**; if that window is a hard requirement, use the reduced "exam sprint" scope in [§25](#25-timeline--milestones) instead of the full launch set.
+**What changed since v1.3:** the curriculum importer and a full demo dataset now exist (`prisma/seed/`), the API is served under `/v1` with an unprefixed `/health` alias, JSON bodies are capped at 1 MB, security headers are applied, and multer is registered for a future upload route. The OTP dev-log line is gated (D11) and a production boot with `OTP_DEV_LOG=true` now aborts. The email boot regression (D19), the email fallback (D10) and the production env check (D20) are fixed, so the working tree boots again. As of 2026-12-01 the project carries **no automated test suite** — all spec files and the Vitest harness were removed and the no-tests rule was written into [Appendix C](#appendix-c--working-agreements). What is left of Phase 0 is small: CORS, env completeness, throttler tuning, CI (lint and typecheck only), and the licence answer.
 
-**MVP (recommended default):** a ~70 developer-day cut of this plan — three subjects, no admin app, no gamification, no study plans — defined in [§3.3](#33-mvp-definition-minimum-shippable-loop). The full plan remains the v1 target; MVP is what ships first.
+**Timeline (solo, full-time, 5 days/week from 2026-11-16):** MVP in ~14 engineering weeks, public listing ~4 weeks later → **~2027-03-19**. Full v1 adds gamification, study plans, admin UI and Physics/Chemistry bodies → ~20 weeks → **~2027-04**. Both land at or after the March matric window; [§25](#25-timeline--milestones) gives a 12-week exam sprint if that window is a hard requirement.
 
-**The three things most likely to sink the launch** (details in [§27](#27-risks--mitigations)):
+**MVP (default shipping track):** ~67 developer-days — **Myanmar, English, Mathematics**; tutor with streaming, Teach Me, photo homework, quizzes (MCQ / TRUE_FALSE / FILL_BLANK), mastery tree; **no admin app, no gamification, no study plans, no PDF**. Defined in [§3.3](#33-mvp-definition-minimum-shippable-loop).
 
-1. **Curriculum licensing and completeness.** The corpus gives structure and (for three subjects) bodies, but the textbooks are copyrighted by the Ministry of Education, Physics has no body text, and Chemistry covers only 21 pages. The app cannot ship "Myanmar curriculum support" without either permission to use the text or a rewritten, original body that follows the official scope.
-2. **Burmese-language and math fidelity.** Tutor output quality, handwritten Burmese/English OCR, and rendering of ~1,100 LaTeX math blocks are all unproven. Each needs an explicit eval set from week 3, not a launch-week surprise.
-3. **AI unit economics on a Myanmar price point.** Token cost per active student must be measured from week 5 and capped by quota before any public launch.
+**Three things most likely to sink the launch** ([§27](#27-risks--mitigations)):
+
+1. **Curriculum licensing.** All five Grade 12 bundles carry a Ministry copyright notice. Nothing may be served verbatim without written permission; if that fails, the content track becomes authoring work on the critical path.
+2. **Burmese and math fidelity.** Handwritten Burmese/English OCR, Burmese tutor quality, and rendering ~1,100 LaTeX blocks are all unproven. Each needs an eval set from week 3 — not a launch-week discovery.
+3. **AI unit economics.** Token cost per active student must be measured in Phase 2 and capped by quota before any public launch. Target: ≤ $0.015 per active student-day.
 
 ---
 
 ## 2. Current state (verified)
 
+Verified by reading the repository on 2026-11-28 — not carried over from an earlier snapshot. The backend working tree carries uncommitted transport, OTP, email and `.env.example` changes; they are counted as "current" below and flagged where they are not yet committed. **As of this revision the backend boots again:** D19 (the injected `Logger`) is fixed, and `EmailService` falls back to a console transport outside production (D10/D20). The automated test suite was removed on 2026-12-01 by policy — see [Appendix C](#appendix-c--working-agreements).
+
 ### 2.1 Repository reality
 
-| Project                      | Stack                                                                                                              | Git                                                                  | State                                                                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pyin-nyar/`                 | Expo SDK 58, RN 0.88, React 19.3, Expo Router, Gluestack UI, UniWind, React Query, SecureStore, Google Sign-In     | own repo, `main`                                                     | Working tree has only `package.json` / lockfile modified. Screens exist; almost all data is hardcoded.                                                                     |
-| `pyin-nyar-backend/`         | NestJS 12 (ESM), Prisma 7 + PostgreSQL, JWT access/refresh sessions, OTP, Resend, Swagger, pino, throttler, Vitest | own repo, `main`                                                     | Substantial **uncommitted** work: `common/crypto.*`, `profile/*` added; `kyc/crypto.service.ts` deleted; many modules modified. Only auth, KYC, subject, profile are real. |
-| `pyin-nyar-admin/`           | Vite 8, React 19, Tailwind v4, shadcn/Base UI, React Router 8, React Query                                         | **no git repo**                                                      | Placeholder (`App.tsx` is a template button).                                                                                                                              |
-| `curriculum/1..5_G12 … GMS/` | GMS extraction bundles: markdown, `_meta.json` (TOC + page stats), inline page images                              | **not in git** (untracked workspace root, beside the three projects) | Grade 12 corpus. 3 of 5 subjects substantially complete; Physics is TOC-only; Chemistry is partial. See §2.5.                                                              |
+| Project                        | Stack                                                                                                              | Git             | State                                                                                                                                                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pyin-nyar/`                   | Expo SDK 58, RN 0.88, React 19.3, Expo Router, Gluestack UI, UniWind, React Query, SecureStore, Google Sign-In     | `main`          | Auth/session wired to the API. 12 route files; every other screen renders hardcoded arrays. Uncommitted: dependency bump. (The debug `console.log` calls in `src/app/login.tsx` were removed on 2026-12-01.)                                                                                               |
+| `pyin-nyar-backend/`           | NestJS 12 (ESM), Prisma 7 + PostgreSQL, JWT access/refresh sessions, OTP, Resend, Swagger, pino, throttler, multer | `main`          | Auth, KYC, subject/chapter/lesson, profile, quiz-admin are real. **No automated tests** — the suite was removed on 2026-12-01 by policy. Uncommitted: multer registration, 1 MB body limit, OTP dev-log gate + production guard, `EmailService` boot fallback (D10/D19/D20 fixed), `.env.example` rewrite. |
+| `pyin-nyar-admin/`             | Vite 8, React 19, Tailwind v4, shadcn/Base UI, React Router 8, React Query                                         | **no git repo** | Placeholder — `App.tsx` renders one button.                                                                                                                                                                                                                                                                |
+| `curriculum/` (workspace root) | GMS bundles: markdown + `_meta.json` (TOC, page stats) + page images                                               | untracked       | Grade 12 only. Myanmar/English/Maths complete; Physics TOC-only; Chemistry pp. 20–40. Read by the seed script via `../curriculum`.                                                                                                                                                                         |
 
-There is no root workspace, no root README, no root CI, and no shared API types. The corpus is ~14 MB of untracked source material sitting next to the three projects; it needs a home, a manifest, and a licence decision before ingestion.
+There is no root workspace, no shared API types, no CI, no Dockerfile and no deployment configuration in any of the three projects.
 
 ### 2.2 What actually works
 
-| Area                                                                                 | Evidence                                                       | Assessment                                                                           |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Auth: OTP signup, password login, Google login, refresh rotation, logout, logout-all | `src/auth/*`, `Session`, `OtpChallenge`                        | Production-shaped; D1/D2 closed (2026-11-15)                                         |
-| KYC submit/read/update + admin review                                                | `src/student-kyc`, `src/kyc`, encrypted PII + HMAC blind index | Works; D4 closed (2026-11-15)                                                        |
-| Subject, chapter and lesson CRUD (admin) + public reads                              | `src/subject`                                                  | Works; lesson bodies seeded from the corpus for 3 of 5 subjects                      |
-| Quiz admin list/create                                                               | `src/quiz`                                                     | Partial; no generation, attempts or grading                                          |
-| Profile read                                                                         | `src/profile`                                                  | Works: safe projection + lazy `Profile` row; no write path (D3/D7 closed 2026-11-15) |
-| Health, Swagger, pino, throttling, global validation                                 | `src/app.controller.ts`, `src/main.ts`                         | Works; no CORS, no prefix, no helmet (D8)                                            |
-| Mobile auth/session/refresh                                                          | `src/lib/api.ts`, `src/hooks/auth.ts`                          | Works: single-flight refresh on 401; cached session dropped on any auth failure      |
-| Mobile screens                                                                       | 12 route files under `src/app/`                                | Visually complete, data is fake                                                      |
+| Area                                                                                           | Evidence                                             | Assessment                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OTP signup, password login, Google login, refresh rotation, logout, logout-all, password reset | `src/auth/*`, `Session`, `OtpChallenge`              | Production-shaped. D1/D2 closed. OTP cooldown 60 s, 5/hour, 5 attempts, 6 digits, peppered hash.                                                                                                                                                          |
+| Student KYC submit/read/update + admin review                                                  | `src/student-kyc`, `src/kyc`                         | AES-256-GCM PII columns + HMAC blind index on the document number; admin queue with approve/reject and note.                                                                                                                                              |
+| Subject → Chapter → Lesson admin CRUD + public reads                                           | `src/subject` (6 controllers)                        | Works, soft-delete aware, `order` + `move`/`reorder`, identity `@@unique([grade, code])`.                                                                                                                                                                 |
+| Curriculum import + demo seed                                                                  | `prisma/seed/curriculum`, `prisma/seed/demo`         | Idempotent upsert from the GMS markdown; `--dry-run` reports coverage; demo dataset fills every screen.                                                                                                                                                   |
+| Profile read                                                                                   | `src/profile`                                        | Safe projection, lazy `Profile` row with a P2002 race fallback. No write path.                                                                                                                                                                            |
+| Quiz admin list/create                                                                         | `src/quiz`                                           | Partial: no question CRUD, no attempts, no grading.                                                                                                                                                                                                       |
+| Health, Swagger, pino logging, throttling, validation envelope                                 | `src/app.controller.ts`, `src/main.ts`, `src/common` | Works on the committed tree. `/v1` prefix excludes `health` only, so `GET /health` is unprefixed and the controller's empty alias resolves to `/v1` (see D18); Swagger at `/api`. Not re-exercised in this revision — the working tree stops at DI (D19). |
+| Mobile auth/session                                                                            | `src/lib/api.ts`, `src/hooks/auth.ts`                | Single-flight refresh on 401, session cleared on refresh failure, retries suppressed for 401.                                                                                                                                                             |
 
 ### 2.3 What does not exist
 
-| Capability                                                | Status                         | Evidence                                                                                                                                                                                                                                |
-| --------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chapter/Lesson endpoints                                  | **Built**                      | `src/subject` admin CRUD + public reads (`/subject`, `/subject/:id/chapter`, `/chapter/:id`, `/chapter/:id/lesson`, `/lesson/:id`); the unused `GET /curriculum` full-tree route was removed (2026-11-16); no page/asset provenance yet |
-| Curriculum seed / lesson content                          | **Importer + demo seed built** | `prisma/seed/curriculum` upserts Subject → Chapter → Lesson straight from the G12 markdown (bodies for Myanmar/English/Maths; Physics TOC-only; Chemistry partial); `prisma/seed/demo` adds app-facing data; no assets, no publish flow |
-| Conversation/message runtime                              | **Missing**                    | DTOs only                                                                                                                                                                                                                               |
-| LLM provider, prompts, streaming, token accounting, quota | **Missing**                    | No SDK dependency anywhere                                                                                                                                                                                                              |
-| File storage, upload endpoint, OCR                        | **Missing**                    | `Upload` model + DTO only                                                                                                                                                                                                               |
-| Quiz generation, attempts, grading                        | **Missing**                    | Models + DTOs only                                                                                                                                                                                                                      |
-| Mastery computation, weakness list, study plans           | **Missing**                    | `MasteryScore` model only                                                                                                                                                                                                               |
-| Gamification persistence                                  | **Missing**                    | UI constants; `Profile.dailyGoalXp` never written                                                                                                                                                                                       |
-| Admin app                                                 | **Missing**                    | Placeholder                                                                                                                                                                                                                             |
-| Onboarding by role                                        | **Missing**                    | Everyone is `STUDENT`                                                                                                                                                                                                                   |
-| CI, Dockerfile, deployment config                         | **Missing**                    | None in any repo                                                                                                                                                                                                                        |
-| Tests                                                     | **Unit green; e2e unverified** | 58 unit tests pass across 9 files; `test/app.e2e-spec.ts` asserts health JSON, but needs a live Postgres                                                                                                                                |
+| Capability                                                | Status      | Evidence                                                                                                                             |
+| --------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Conversation/message runtime                              | **Missing** | `src/conversation/dto` only — no service, controller or registered module                                                            |
+| LLM provider, prompts, streaming, token accounting, quota | **Missing** | No AI SDK dependency in `package.json`; the Swagger tag "AI Tutor" is the only trace                                                 |
+| File storage, upload endpoint, OCR, job queue             | **Missing** | `Upload` model + `src/upload/dto` only; multer registered globally (10 MB, 1 file) with no route using it; no S3/R2 client, no Redis |
+| Quiz generation, questions API, attempts, grading         | **Missing** | Models + DTOs only; `Question.answer` is a bare string, so fill-blank needs `answerSpec`                                             |
+| Mastery computation, weakness list                        | **Missing** | `MasteryScore` model + DTOs only                                                                                                     |
+| Study plans                                               | **Missing** | Models + DTOs only                                                                                                                   |
+| Usage logs / quota                                        | **Missing** | `UsageLog` model + an empty `src/usage-log` directory (no files)                                                                     |
+| Feedback and content reporting                            | **Missing** | No model, no route                                                                                                                   |
+| Teach Me session state                                    | **Missing** | Not modelled; `Conversation` has no `mode`                                                                                           |
+| Onboarding gate                                           | **Missing** | No `onboardedAt`; every user is created `STUDENT`, `language = BILINGUAL`                                                            |
+| Account deletion                                          | **Missing** | No `deletedAt` on `User`; no erase job                                                                                               |
+| UI string catalogue                                       | **Missing** | Burmese strings are literals inside each screen                                                                                      |
+| Gamification persistence                                  | **Missing** | `Profile.dailyGoalXp`/`streakDays` are never written                                                                                 |
+| Admin application                                         | **Missing** | Template `App.tsx`; admin **APIs** for KYC, subject, chapter, lesson, quiz do exist                                                  |
+| CI, container, deployment config                          | **Missing** | No `.github/`, no `Dockerfile`, no hosting config in any repo                                                                        |
 
-### 2.4 Confirmed defects (must be fixed first)
+### 2.4 Defect register
 
-| #   | Severity     | Defect                                                                                                                                                                                                                | Location                                    | Status                                                                                                      |
-| --- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| D1  | **Critical** | Class-level `@Public()` on `AuthController` makes the global `AuthGuard` skip `GET /auth/me` and `POST /auth/logout-all`. `@CurrentUser()` is `undefined`, `user.sub` throws → 500.                                   | `auth.controller.ts:26`                     | **Fixed** — method-level `@Public()` only; `/me` guarded                                                    |
-| D2  | **Critical** | `AuthGuard` catches **all** failures and rethrows `ForbiddenException` → 403. Mobile only refreshes on 401 → expired sessions never recover.                                                                          | `auth.guard.ts:47-52`, mobile `lib/api.ts`  | **Fixed** — 401 for every auth failure; 403 only from `RolesGuard`; mobile clears the session on 401        |
-| D3  | **High**     | `GET /profile` returns the raw Prisma user including `passwordHash`.                                                                                                                                                  | `profile.service.ts:8-11`                   | **Fixed** — projection omits `passwordHash` at the query level                                              |
-| D4  | **High**     | Preferred-subject contract mismatch: `create` matches `Subject.code`, `update` matches `Subject.id`.                                                                                                                  | `student-kyc.service.ts:27-32` vs `106-115` | **Fixed** — both paths resolve `id`; DTO field renamed `preferredSubjectIds`                                |
-| D5  | **High**     | `MasteryScore @@unique([userId, lessonId])` does not dedupe subject/chapter rows because `lessonId` is nullable (Postgres NULL semantics).                                                                            | `schema.prisma:407`                         | **Fixed** — `scopeType`/`scopeId` with `@@unique([userId, scopeType, scopeId])`; migration `20261115154252` |
-| D6  | **Medium**   | `Subject @@unique([name, code, grade])` with nullable `code`/`grade` allows duplicates.                                                                                                                               | `schema.prisma:218`                         | **Fixed** — `code`/`grade` NOT NULL, `@@unique([grade, code])`; migration `20261115160000`                  |
-| D7  | **Medium**   | No `Profile` row is created at signup or Google login.                                                                                                                                                                | `auth.service.ts`                           | **Fixed** — nested create on signup/Google, lazy upsert on `GET /profile`                                   |
-| D8  | **Medium**   | No CORS, no global `/v1` prefix, no helmet, no body-size limit.                                                                                                                                                       | `main.ts`                                   | Open                                                                                                        |
-| D9  | **Medium**   | Backend `.env.example` missing `GOOGLE_WEB/IOS/ANDROID_CLIENT_ID`, `JWT_RESET_SECRET`, `JWT_RESET_TTL`, `KYC_ENCRYPTION_KEY`, `KYC_INDEX_KEY`, `RESEND_API_KEY`. Mobile `.env.example` missing `EXPO_PUBLIC_API_URL`. | env examples                                | Open                                                                                                        |
-| D10 | **Medium**   | `EmailService` throws at construction if `RESEND_API_KEY` is absent → app cannot boot in dev without it.                                                                                                              | `email/email.service.ts:13`                 | Open                                                                                                        |
-| D11 | **Medium**   | `OtpService` logs OTP codes when not production. Must be impossible to enable in prod.                                                                                                                                | `otp.service.ts`                            | Open                                                                                                        |
-| D12 | **Low**      | Stale e2e test.                                                                                                                                                                                                       | `test/app.e2e-spec.ts`                      | **Fixed** — asserts the health payload                                                                      |
-| D13 | **Low**      | Roles guard returns `false` → 403 correctly, but is not applied anywhere; `@Roles()` is unused.                                                                                                                       | `role.guard.ts`                             | **Fixed** — throws `ForbiddenException`, registered globally, applied on all admin controllers              |
+| #   | Severity      | Defect                                                                                                                                                                                                                                                                                                               | Location                             | Status                                                                                                                                                                                                                                                                                                                            |
+| --- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Critical      | Class-level `@Public()` made the global `AuthGuard` skip `/auth/me` and `/auth/logout-all`; `user.sub` threw → 500.                                                                                                                                                                                                  | `auth.controller.ts`                 | **Fixed** — method-level `@Public()` only                                                                                                                                                                                                                                                                                         |
+| D2  | Critical      | `AuthGuard` rethrew every failure as 403, so the mobile client (which refreshes on 401) never recovered an expired session.                                                                                                                                                                                          | `auth.guard.ts`, mobile `lib/api.ts` | **Fixed** — 401 for auth failures, 403 only from `RolesGuard`                                                                                                                                                                                                                                                                     |
+| D3  | High          | `GET /profile` returned the raw user row including `passwordHash`.                                                                                                                                                                                                                                                   | `profile.service.ts`                 | **Fixed** — projection omits the hash at query level                                                                                                                                                                                                                                                                              |
+| D4  | High          | KYC preferred subjects resolved by `code` on create and `id` on update.                                                                                                                                                                                                                                              | `student-kyc.service.ts`             | **Fixed** — both paths resolve `id`; DTO field `preferredSubjectIds`                                                                                                                                                                                                                                                              |
+| D5  | High          | `MasteryScore` uniqueness keyed on a nullable `lessonId` did not dedupe subject/chapter rows.                                                                                                                                                                                                                        | `schema.prisma`                      | **Fixed** — `scopeType`/`scopeId` + migration `20261115154252`                                                                                                                                                                                                                                                                    |
+| D6  | Medium        | Nullable `code`/`grade` let duplicate subjects through.                                                                                                                                                                                                                                                              | `schema.prisma`                      | **Fixed** — NOT NULL + `@@unique([grade, code])`, migration `20261115160000`                                                                                                                                                                                                                                                      |
+| D7  | Medium        | No `Profile` row at signup or Google login.                                                                                                                                                                                                                                                                          | `auth.service.ts`                    | **Fixed** — nested create + lazy upsert                                                                                                                                                                                                                                                                                           |
+| D8  | Medium        | No CORS, no versioned prefix, no security headers, no body limit, no trust proxy.                                                                                                                                                                                                                                    | `main.ts`                            | **Partly fixed** — `/v1` prefix, 1 MB JSON limit and security headers are in the working tree (uncommitted); **CORS, compression and trust proxy remain open**                                                                                                                                                                    |
+| D9  | Medium        | Env examples incomplete: backend omits `GOOGLE_*_CLIENT_ID`, `JWT_RESET_SECRET`, `JWT_RESET_TTL`, `KYC_ENCRYPTION_KEY`, `KYC_INDEX_KEY`; mobile `.env.example` omits `EXPO_PUBLIC_API_URL`.                                                                                                                          | env examples                         | **Partly fixed** — the backend example now lists `GOOGLE_*`, `JWT_RESET_*`, `KYC_*` and `OTP_DEV_LOG`, but ships `NODE_ENV="developement"`, `DATABASE_URL` on port 5433 (README says 5432), a placeholder `GOOGLE_WEB_CLIENT_ID=1`, an empty `RESEND_API_KEY` (D10) and no `LOG_LEVEL`. Mobile still omits `EXPO_PUBLIC_API_URL`. |
+| D10 | Medium        | `EmailService` calls `getOrThrow` in the constructor, so the API cannot boot without `RESEND_API_KEY`.                                                                                                                                                                                                               | `email/email.service.ts`             | **Fixed (uncommitted, 2026-12-01)** — `getResend()` and the null-cast were removed; the constructor reads the key with `get`, uses a console transport outside production, and throws in production when the key is absent.                                                                                                       |
+| D11 | **High**      | `OtpService` logs the plaintext code unconditionally — the `[DEV]` prefix is cosmetic, so codes leak into production logs.                                                                                                                                                                                           | `otp.service.ts:140`                 | **Fixed (uncommitted, 2026-12-01)** — logs only when `NODE_ENV === "development"` and `OTP_DEV_LOG === "true"` (read with `get`, so a dev process without the flag does not throw); `ConfigModule.forRoot` aborts boot when `NODE_ENV === "production"` and `OTP_DEV_LOG === "true"`.                                             |
+| D12 | Low           | Stale e2e test asserting `"Hello World!"`.                                                                                                                                                                                                                                                                           | `test/app.e2e-spec.ts`               | **Fixed** — asserts the health payload                                                                                                                                                                                                                                                                                            |
+| D13 | Low           | `RolesGuard` not applied anywhere; `@Roles()` unused.                                                                                                                                                                                                                                                                | `role.guard.ts`                      | **Fixed** — throws 403, registered globally, applied to every `/admin/*` controller                                                                                                                                                                                                                                               |
+| D14 | Medium        | Global throttler (3/s, 20/10 s, 100/min) has no effective per-route overrides; browsing chapters or starting an SSE stream will hit 429 under normal use.                                                                                                                                                            | `app.module.ts`                      | **Partly fixed** — `auth/otp/request` and `chapter move` carry `@Throttle({ default: … })`, but the module registers only `short`/`medium`/`long`, so the guard's per-name lookup never reads those overrides. Read routes still share the global window.                                                                         |
+| D15 | Medium        | `Conversation.language` defaults to `EN` while `User.language` defaults to `BILINGUAL`; new conversations would ignore the learner's choice.                                                                                                                                                                         | `schema.prisma`                      | **Open**                                                                                                                                                                                                                                                                                                                          |
+| D16 | Medium        | Mobile `api()` hard-codes `Content-Type: application/json` and always parses `res.json()`, so it cannot send `FormData` (uploads) or consume SSE.                                                                                                                                                                    | mobile `lib/api.ts`                  | **Open**                                                                                                                                                                                                                                                                                                                          |
+| D17 | Low           | `FEATURE-SPEC.md` links to `./PLAN.md`, which had been deleted from the working tree, leaving every cross-reference dangling.                                                                                                                                                                                        | `docs/`                              | **Fixed by this revision**                                                                                                                                                                                                                                                                                                        |
+| D18 | Low           | The global prefix excludes only `health`, so `@Get(["", "health"])` registers `/health` and `/v1` — `GET /` 404s although the README and this plan say it returns health.                                                                                                                                            | `main.ts`, `app.controller.ts`       | **Open** — either exclude `/` as well or document `/v1` as the index route                                                                                                                                                                                                                                                        |
+| D19 | **Critical**  | `EmailService` injects `Logger` as a constructor parameter (with a default value). Nest cannot resolve it, so `EmailModule` fails to instantiate and **the API cannot boot**.                                                                                                                                        | `email/email.service.ts`             | **Fixed (uncommitted, 2026-12-01)** — the injected `Logger` was replaced with a class-scoped `new Logger(EmailService.name)`; `EmailModule` constructs again and the app boots.                                                                                                                                                   |
+| D20 | High (latent) | The dev-email fallback tests `NODE_ENV === "product"` (never matches `production`), so once D10/D19 are resolved a production process without `RESEND_API_KEY` logs the whole message body — OTP codes and password-reset links included — instead of failing. The thrown message is also misspelled ("porduction"). | `email/email.service.ts`             | **Fixed (uncommitted, 2026-12-01)** — the comparison is now `NODE_ENV === "production"`, the misspelling is gone, and the null-cast fallback was removed.                                                                                                                                                                         |
 
-### 2.5 Curriculum corpus added (2026-10-30)
+### 2.5 Curriculum corpus
 
-Five Grade 12 source bundles now sit at the repository root. Each was produced by a GMS extraction pipeline (Surya OCR, plus PDF text for English) and contains:
+Five Grade 12 bundles produced by a GMS extraction pipeline (Surya OCR, plus PDF text for English), each with a markdown transcript, `_meta.json` (table of contents with `page_id` polygons, per-page block stats) and page images.
 
-- `<bundle>.md` — the full markdown transcript with inline image references (`_page_N_Type_M.jpeg`);
-- `<bundle>_meta.json` — `table_of_contents[]` (`title`, `page_id`, `polygon`), `page_stats[]` (block counts per page), and `debug_data_path`;
-- extracted page images (JPEG/SVG).
+| Subject     | Pages          | Markdown | Words  | Assets | Math               | Completeness                             |
+| ----------- | -------------- | -------- | ------ | ------ | ------------------ | ---------------------------------------- |
+| Myanmar     | 155            | 726 KB   | ~18.6k | 16     | 0                  | Full body                                |
+| English     | 151            | 311 KB   | ~48.5k | 101    | 0                  | Full — 12 units, 4 reviews, 4 poems      |
+| Mathematics | 220            | 289 KB   | ~51.9k | 194    | ~1,034 `$$` blocks | Full — 11 chapters                       |
+| Physics     | 6 of 249       | 10 KB    | ~950   | 1      | 0                  | **TOC only** — 13 chapters, no bodies    |
+| Chemistry   | 21 (pp. 20–40) | 52 KB    | ~7.7k  | 16     | ~71 `$$` blocks    | **Partial** — starts §1.5, ends mid-§2.3 |
 
-| Bundle                           | Pages in meta | Markdown | Words  | Headings | Images | Math               | Completeness                                               |
-| -------------------------------- | ------------- | -------- | ------ | -------- | ------ | ------------------ | ---------------------------------------------------------- |
-| `1_G12 Myanmar Textbook GMS`     | 155           | 726 KB   | ~18.6k | 85       | 16     | 0                  | **Full body**; Burmese section structure                   |
-| `2_G12 English Textbook GMS`     | 151           | 311 KB   | ~48.5k | 434      | 101    | 0                  | **Full**: 12 units + 4 reviews + 4 poems                   |
-| `3_G12 Mathematics Textbook GMS` | 220           | 289 KB   | ~51.9k | 271      | 194    | ~1,034 `$$` blocks | **Full**: 11 chapters; LaTeX-heavy                         |
-| `4_G12 Physics Textbook GMS`     | 6             | 10 KB    | ~950   | 4        | 1      | 0                  | **TOC only** — 13 chapters / 249 pp of headings, no bodies |
-| `5_G12 Chemistry Textbook GMS`   | 21            | 52 KB    | ~7.7k  | 30       | 16     | ~71 `$$` blocks    | **Partial** — pp. 20–40 only, starts at §1.5               |
+Findings that shape the work:
 
-Total ≈ 14 MB. Content quality findings that directly shape the ingestion work:
+1. **Physics is not content.** Its markdown is front matter plus the contents table; the body is absent. Use the TOC as the outline and author or re-extract bodies.
+2. **Chemistry is incomplete**, and its exercise groups (`Q 1 to Q 4`) are promoted to headings.
+3. **Ten empty image references** (9 Chemistry, 1 Maths) — the importer must reject or placeholder them, never emit dead links.
+4. **No page markers in markdown** — page ranges must be reconstructed from `meta.table_of_contents[].page_id` and heading order, then stored for citations.
+5. **Heading noise is heavy** — English repeats `# UNIT n`; Maths turns `#### Example` and `#### Solution` into headings. Naive splitting yields hundreds of fake lessons.
+6. **Math fidelity is load-bearing** — ~1,100 display equations must survive import _and_ render on device, or the most valuable subject is unusable.
+7. **Licensing blocks verbatim redistribution** until written permission exists (`D-CURRICULUM`).
 
-1. **Physics is not usable as content.** Its markdown is front matter plus the full contents table; the 249-page body is absent. Use the TOC as the authoritative chapter/lesson outline and author bodies separately (or re-extract).
-2. **Chemistry is incomplete.** It begins at §1.5, covers §1.5–§2.3 (pages 20–40), and stops mid-§2.3. Chapters 1.1–1.4 and everything after §2.3 are missing.
-3. **Broken image references:** 9 empty `![]()` in Chemistry, 1 in Maths, 0 in the others. The importer must reject or placeholder these rather than emit dead links.
-4. **No page markers in markdown.** Page mapping must be reconstructed from `meta.table_of_contents[].page_id` and heading order, then stored as `pageStart`/`pageEnd` for citations.
-5. **Heading noise.** English repeats `# UNIT 1` (section opener and title), Maths uses `#### Example 1.` / `#### Solution` as headings, and Chemistry promotes `Q 1 to Q 4` to headings. Naive heading splitting will produce hundreds of fake "lessons"; the importer needs a normalization + classification pass.
-6. **Math fidelity.** ~1,100 `$$` blocks in Maths and Chemistry plus `<sub>` tags. These must survive import and render on mobile, or the most valuable subject is unusable.
-7. **Licensing.** All five books carry a Ministry of Education / Basic Education Curriculum and Textbook Committee copyright notice. Publicly serving the text requires written permission; absent that, the corpus is reference material for scope and evaluation, and lesson bodies must be rewritten. See `D-CURRICULUM` in [§28](#28-open-decisions).
+The importer already reads this corpus and upserts `Subject → Chapter → Lesson`, but it does **not** model provenance (source document, licence, page range), assets, or publish state — see [§5.3](#53-new-models).
 
-**Plan impact**
+### 2.6 Progress log
 
-| Before corpus                                                   | After corpus                                                                                  |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Author subject/chapter/lesson outlines from scratch (~5–8 days) | Structure comes from the TOC; validation and cleanup instead (~2 days)                        |
-| Author 100% of lesson bodies (weeks)                            | Bodies exist for Maths/English/Myanmar (subject to licence); Physics/Chemistry need authoring |
-| No grounding material for the tutor or evals                    | Real lesson text, exercises, and page numbers for retrieval and a corpus-derived eval set     |
-| No assets                                                       | ~330 images to host, attribute, and render                                                    |
-| —                                                               | **New:** importer, asset pipeline, math rendering, content QA/gap dashboard (~8–10 days)      |
+**2026-11-15 — Phase 0 correctness.** D1–D7, D12, D13 closed with four new spec files and two migrations (both identity bugs: mastery scope, subject identity). `RolesGuard` registered globally and applied to admin controllers. `@/` path aliases adopted; stale generated-client backup removed.
 
-### 2.6 Progress log — 2026-11-15
+**2026-11-16 — serving and seeding.**
 
-Phase 0 correctness work landed in `pyin-nyar-backend` and `pyin-nyar` (mobile). Two migrations were needed, both for identity bugs: D5 (mastery scope) and D6 (subject identity). The rest was code-only.
+| Change              | Detail                                                                                                                                                                                                                         | Verification                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| API prefix          | All routes served under `/v1`; `GET /health` is excluded from the prefix, so it stays at the root; Swagger stays at `/api`.                                                                                                    | `main.ts`; mobile `EXPO_PUBLIC_API_URL` must include `/v1` |
+| Health              | One handler answers `/health` and the empty method path, which resolves to `/v1` rather than `/` (D18), with `status, service, version, uptime, database, timestamp`; the DB is checked per request with a non-fatal fallback. | `test/app.e2e-spec.ts`                                     |
+| Transport limits    | 1 MB JSON body limit; security headers applied; multer registered (10 MB, single file) ahead of the upload module.                                                                                                             | `main.ts`, `app.module.ts`                                 |
+| Curriculum importer | `prisma/seed/curriculum/` parses the GMS bundles and upserts `Subject → Chapter → Lesson`; bodies are written only when extraction produced one; `pnpm db:seed:curriculum --dry-run` prints a coverage report.                 | `pnpm db:seed` twice → stable counts                       |
+| Demo seed           | `prisma/seed/demo/` adds users, KYC states, quizzes + question banks, attempts/answers, mastery rows, study plans, uploads with extracted text and usage logs. Skipped when `NODE_ENV=production` unless `SEED_DEMO=true`.     | `prisma/seed/demo.spec.ts`                                 |
+| Removed route       | `GET /curriculum` (full tree) deleted — nothing consumed it; the client walks subject → chapter → lesson per screen.                                                                                                           | `git log`                                                  |
+| README              | Rewritten to match: scripts, seed behaviour, demo accounts, route table, project structure.                                                                                                                                    | `README.md`                                                |
 
-| Item | Change                                                                                                                                                                                                                                                                                                                         | Verification                                                               |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| D1   | `AuthController` uses method-level `@Public()` only, so `/auth/me` and `/auth/logout-all` run behind the global `AuthGuard`.                                                                                                                                                                                                   | `src/auth/auth.controller.ts`                                              |
-| D2   | `AuthGuard` no longer wraps failures in `ForbiddenException`. Header checks moved outside the `try`, `HttpException` is rethrown untouched, unexpected errors map to 401, and role checks moved into a globally registered `RolesGuard` that throws 403. Mobile clears the cached session on any 401 and no longer retries it. | `auth.guard.spec.ts` (11 tests), mobile `hooks/auth.ts`                    |
-| D3   | `GET /profile` omits `passwordHash` in the query projection and returns the joined `profile`.                                                                                                                                                                                                                                  | `profile.service.spec.ts`                                                  |
-| D4   | Preferred subjects resolve by `id` on both create and update; ids are deduped; a grade mismatch logs a warning instead of blocking; the DTO field is renamed `preferredSubjectIds` and responses include subject ids so a PATCH can round-trip.                                                                                | `student-kyc.service.spec.ts` (11 tests)                                   |
-| D5   | Nullable scope columns replaced with `scopeType`/`scopeId`, so `@@unique([userId, scopeType, scopeId])` applies to subject and chapter rows too, not just lessons.                                                                                                                                                             | migration `20261115154252_fix_nullable_unit_key_in_mastery_scores`         |
-| D6   | `Subject.code` and `Subject.grade` are NOT NULL and identity is `@@unique([grade, code])`, so seeding is stable across renames; duplicates now return 409, and a soft-deleted collision points at `restore`.                                                                                                                   | `subject.service.spec.ts`, migration `20261115160000_fix_subject_identity` |
-| D7   | Signup and Google login create the `Profile` row in the same write; `GET /profile` lazily creates it, with a `P2002` race fallback so concurrent first reads do not 500.                                                                                                                                                       | `auth.service.spec.ts`, `profile.service.spec.ts`                          |
-| D12  | E2E test asserts the health payload instead of `"Hello World!"`.                                                                                                                                                                                                                                                               | `test/app.e2e-spec.ts`                                                     |
-| D13  | `RolesGuard` throws `ForbiddenException`, is registered globally after `AuthGuard`, and guards every `/admin/*` controller.                                                                                                                                                                                                    | `auth.guard.spec.ts`, `app.module.ts`                                      |
+**2026-11-23 — transport, OTP and config (uncommitted).**
 
-Also landed in the same batch (previously uncommitted): chapter/lesson admin CRUD and public reads, quiz admin list/create, `@/` path aliases, and removal of the stale `prisma-generated.bak` tree.
+| Change          | Detail                                                                                                                                                                     | Verification              |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| OTP dev logging | `sendOtpEmail` logs the code only when `NODE_ENV === "development"` and `OTP_DEV_LOG === "true"`; every other case goes through Resend. D11's leak is closed.              | `src/auth/otp.service.ts` |
+| Transport       | `main.ts` is typed `NestExpressApplication` and caps JSON bodies at 1 MB; `app.module.ts` registers multer (10 MB, one file) ahead of the upload module. Both uncommitted. | `git status`              |
+| Env example     | `.env.example` rewritten to list `JWT_RESET_*`, `GOOGLE_*`, `KYC_*` and `OTP_DEV_LOG`; it also introduced the typos recorded in D9.                                        | `.env.example`            |
+| Email service   | The constructor now uses `getOrThrow` for `RESEND_API_KEY`; this makes a missing key a boot failure rather than a send failure (D10).                                      | `email/email.service.ts`  |
 
-Seeding and API follow-up (2026-11-16): `prisma/seed/` now holds a real importer (`curriculum/` reads the GMS markdown bundles and upserts Subject → Chapter → Lesson, with lesson bodies where the corpus has them) plus a demo dataset (`demo/`). `pnpm db:seed` runs admin → curriculum → demo and is idempotent; `pnpm db:seed:curriculum --dry-run` reports coverage without a database. The unused `GET /curriculum` full-tree endpoint was deleted (`curriculum.controller.ts` and its DTO), so the read surface is `/subject`, `/subject/:id/chapter`, `/chapter/:id`, `/chapter/:id/lesson`, `/lesson/:id`. This replaces the earlier plan of a JSON-fixture smoke seed (old task 0.17).
+**2026-11-28 — re-verification.**
 
-Validation: `pnpm test` → 58/58 passing across 9 files (includes the importer and seed specs); `pnpm lint` → 0 errors (5 warnings in pre-existing files: `auth.guard.ts`, `role.guard.ts`, `otp.service.ts`, `mastery/dto/create-mastery-score.dto.ts`, `chapter.service.ts`); `tsc -p tsconfig.build.json --noEmit` clean; mobile `tsc --noEmit` and `pnpm lint` clean. E2E was not run (needs a live Postgres).
+| Finding              | Detail                                                                                                                                                                                                     | Verification                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Corpus re-measured   | Page/word/asset counts and `$$` pairs in [§2.5](#25-curriculum-corpus) still hold; the 10 empty `![]()` refs are 9 Chemistry + 1 Maths, not missing files; Physics is 6 of 249 pages over 13 TOC chapters. | `wc`, `_meta.json`, reference scan     |
+| Email lazy init      | `EmailService` gained a `getResend()` fallback, but the constructor still calls `getOrThrow` — D10 is only partly closed and D20 (wrong `NODE_ENV` comparison) was introduced.                             | `src/email/email.service.ts`           |
+| DI regression        | The injected `Logger` parameter is not resolvable, so `EmailModule` cannot construct; the working tree does not boot (D19).                                                                                | `pnpm vitest run src/email` → 2/2 fail |
+| Mobile debug logging | The uncommitted `login.tsx` adds two `console.log` calls around the OTP request; strip them before committing.                                                                                             | `git diff src/app/login.tsx`           |
 
-Still open in Phase 0: **D8** (prefix/CORS/helmet), **D9–D11**, and the remaining §8 tasks (corpus intake, CI, Sentry, env schema).
+**2026-12-01 — boot restored; automated tests removed by policy.**
+
+| Change                   | Detail                                                                                                                                                                                                           | Verification                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Email boot (D19/D10/D20) | `EmailService` no longer injects `Logger`; the constructor reads `RESEND_API_KEY` with `get`, uses a console transport outside production, and throws in production when the key is absent.                      | `src/email/email.service.ts`; boots with an empty key in dev |
+| OTP boot guard (D11)     | `sendOtpEmail` reads `OTP_DEV_LOG` with `get` (no throw when unset); `ConfigModule.forRoot` aborts boot when production and `OTP_DEV_LOG=true`.                                                                  | `src/auth/otp.service.ts`, `src/app.module.ts`               |
+| Mobile cleanup           | Removed the debug `console.log` calls from `login.tsx`.                                                                                                                                                          | `src/app/login.tsx`                                          |
+| Test suite removed       | Deleted 9 `*.spec.ts` files, the `test/` e2e spec, both Vitest configs, the Vitest/Supertest dev dependencies and the `test:*` scripts; dropped `vitest/globals` from `tsconfig`. Policy recorded in Appendix C. | `git status`                                                 |
+
+**Next up:** D14 (the named-throttler override bug), D8 (CORS, compression, trust proxy), D9 (example typos and the Zod env schema), CI (lint and typecheck only), then committing the working tree.
 
 ---
 
 ## 3. Definition of production
 
-Production means **a student in Myanmar can install the app from a store, sign up, be placed in their grade, learn from real curriculum content, get a streamed AI explanation scoped to their lesson, photograph homework and get a hint-first walkthrough, take a generated quiz, see mastery change from that quiz, and receive a study plan for their weak topics — while an admin can review KYC and author curriculum, and we can detect and roll back a bad release within 30 minutes.**
+### 3.1 Release gates
 
-### 3.1 Release gates (all must be true)
+All must be true to call a build "production".
 
-| Gate                 | Threshold                                                                                                                                                           | Verified by                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Core loop E2E        | Onboarding → lesson → tutor → quiz → mastery update → plan, all with real data                                                                                      | Staging scripted run + Maestro test |
-| Auth correctness     | 401 on expired/missing token, single-flight refresh, logout everywhere                                                                                              | Integration + device test           |
-| No PII leak          | Response snapshot tests assert no `passwordHash`, `docNumber`, `guardianPhone` in client payloads                                                                   | Contract tests                      |
-| Test coverage        | ≥70% lines on `auth`, `conversation`, `quiz`, `mastery`, `upload` services; 100% of v1 endpoints have an e2e or integration test                                    | CI report                           |
-| Content completeness | Every launch-grade subject has a published chapter/lesson tree with no empty lessons; Maths/Physics/Chemistry lessons have rendered equations; 0 broken asset links | Content QA report + link checker    |
-| AI eval              | ≥90% of 120-item golden set pass rubric; 0 safety-policy failures                                                                                                   | Nightly eval report                 |
-| Performance          | p95 non-AI API < 300 ms; time-to-first-token < 2.5 s p50 / 5 s p95; SSE drop rate < 2%                                                                              | k6 + production dashboards          |
-| Reliability          | Crash-free sessions ≥ 99.5%; API error rate < 1%; 30-day uptime ≥ 99.5%                                                                                             | Sentry + uptime monitor             |
-| Cost                 | Blended AI cost ≤ $0.015 per active student-day at beta usage                                                                                                       | Usage dashboard                     |
-| Security             | OWASP ASVS L1 checklist complete; no high/critical from dependency or secret scan; pen-test findings triaged                                                        | Security review                     |
-| Legal                | Privacy policy, terms, data-deletion path, AI disclosure, content licensing signed off                                                                              | Counsel review                      |
-| Store                | Both stores approved; screenshots, descriptions, privacy labels, age rating complete                                                                                | App Store Connect / Play Console    |
-| Operability          | Runbooks, dashboards, alerts, on-call rotation (even if one person), rollback rehearsed                                                                             | Ops review                          |
+| Gate                 | Threshold                                                                                                                           | Verified by                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Core loop E2E        | Onboarding → lesson → tutor → quiz → mastery update, all on real content                                                            | Scripted staging run + device test |
+| Auth correctness     | 401 on missing/expired token, single-flight refresh, logout everywhere                                                              | Scripted staging run + device test |
+| No PII leak          | No `passwordHash`, `docNumber`, `guardianPhone` in any client payload                                                               | Manual payload review + admin QA   |
+| Content completeness | Every launch subject publishes a chapter/lesson tree with no empty lessons; maths lessons render equations; zero broken asset links | Content QA + link checker          |
+| AI eval              | Manual spot-check of a fixed 120-item question set passes; zero safety failures                                                     | Manual review log                  |
+| Performance          | p95 non-AI API < 300 ms; time-to-first-token < 2.5 s p50 / 5 s p95; SSE drop rate < 2%                                              | k6 + dashboards                    |
+| Reliability          | Crash-free sessions ≥ 99.5%; API 5xx < 1%; 30-day uptime ≥ 99.5%                                                                    | Sentry + uptime monitor            |
+| Cost                 | Blended AI cost ≤ $0.015 per active student-day at beta usage                                                                       | Usage dashboard                    |
+| Security             | No high/critical from dependency or secret scanning; ASVS L1 checklist for v1                                                       | Security review                    |
+| Legal                | Privacy policy, terms, AI disclosure, deletion path, content licence signed off                                                     | Counsel review                     |
+| Store                | Both stores approved with correct age rating and privacy labels                                                                     | App Store Connect / Play Console   |
+| Operability          | Runbooks, dashboards, alerts, rehearsed rollback                                                                                    | Ops review                         |
 
 ### 3.2 Explicit non-goals for v1
 
-Voice tutor, dedicated English tutor mode, parent dashboard, teacher/classroom, PDF course generation, mind maps, audio lessons, payments/subscriptions, web app, offline lesson packs, multi-language UI beyond Burmese/English, push notifications beyond streaks (v1.1). **Also out of v1 scope:** Grade 10 and Grade 11 content, Biology (absent from the corpus), and verbatim redistribution of textbook text without written permission.
+Voice tutor, dedicated English speaking mode, parent dashboard, teacher/classroom tools, PDF course generation, mind maps, offline lesson packs, payments/subscriptions, a web app, UI languages beyond Burmese/English, push notifications beyond streak reminders (v1.1), Grades 10–11, Biology, and verbatim redistribution of textbook text without written permission.
 
 ### 3.3 MVP definition (minimum shippable loop)
 
-§3.1 and §3.2 describe **v1 production**: the full loop for five subjects with an admin app and hardening. **MVP is the default shipping track** — the smallest release that proves the loop in §3 with real content, on a store-installable build, at a cost that survives measurement. Anything not marked in-scope below is v1.1 or later. Where this section and §3.1 disagree, this section wins for MVP.
+§3.1 and §3.2 describe **v1**: the full loop for five subjects plus admin and hardening. **MVP is the default shipping track** — the smallest release that proves the loop with real content, on a store-installable build, at a cost that survives measurement. Anything not marked in scope here is v1.1 or later. Where this section and §3.1 disagree, this section wins for MVP.
 
-**MVP in one sentence:** a Grade 12 student installs the app, onboards, opens a lesson from one of three subjects, gets a streamed lesson-grounded explanation, works through a Teach Me session, photographs an exercise and gets a hint-first walkthrough, takes a generated quiz, sees mastery move, and can delete their account.
+**MVP in one sentence:** a Grade 12 student installs the app, onboards, opens a lesson in one of three subjects, gets a streamed, lesson-grounded explanation, works through a Teach Me session, photographs an exercise and gets a hint-first walkthrough, takes a generated quiz, sees mastery move, and can delete their account.
 
-| Area            | MVP                                                                                           | Deferred to v1.1+                                                                |
-| --------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Content         | Myanmar, English, Mathematics (licence permitting)                                            | Physics and Chemistry bodies ([§20](#20-post-v1-roadmap)); Grades 10–11; Biology |
-| Curriculum      | `import-gms` CLI + idempotent seed; published-only reads; markdown, image and LaTeX rendering | Admin curriculum authoring UI (Phase 8)                                          |
-| Tutor           | Chat with SSE streaming, lesson scope, quotas, feedback and report, simplify                  | Translate, dedicated English mode, voice                                         |
-| Guided learning | Teach Me state machine (Socratic + step-by-step)                                              | Revision style                                                                   |
-| Homework        | Photo → OCR → hint ladder; **pasted text** accepted                                           | PDF ingestion (§20 v1.2)                                                         |
-| Quizzes         | MCQ, TRUE_FALSE, FILL_BLANK; server grading; explanations; attempt history                    | SHORT_ANSWER rubric grading, matching, step-by-step, daily practice              |
-| Progress        | Mastery tree, weakness list, lesson-completion events                                         | Study plans, streaks, XP, badges, achievements (Phase 7)                         |
-| Admin           | **None.** Content via the import CLI; KYC optional per D-KYC; support via audited DB access   | Full admin app: KYC queue, coverage dashboard, AI ops (Phase 8)                  |
-| Mobile          | Real data everywhere, loading/empty/error/offline states, TestFlight + Play internal builds   | Full accessibility and performance budget, deep links beyond lesson/tutor        |
-| Hardening       | Privacy policy, terms, AI disclosure, account deletion, rate limits, managed secrets, backups | Pen test, ASVS L1 review, staged rollout, load test                              |
-| Metrics         | Product funnel, attempts, accuracy, mastery movement                                          | Learning-outcome metrics (§13)                                                   |
+| Area            | MVP                                                                                           | Deferred                                                            |
+| --------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Content         | Myanmar, English, Mathematics (licence permitting)                                            | Physics/Chemistry bodies, Grades 10–11, Biology                     |
+| Curriculum      | Import CLI + idempotent seed; published-only reads; markdown, image and LaTeX rendering       | Admin curriculum authoring UI                                       |
+| Tutor           | Chat with SSE streaming, lesson scope, quotas, feedback/report, "explain more simply"         | Translate, dedicated English mode, voice                            |
+| Guided learning | Teach Me state machine (Socratic + step-by-step)                                              | Revision style                                                      |
+| Homework        | Photo → OCR → hint ladder; **pasted text** accepted                                           | PDF ingestion                                                       |
+| Quizzes         | MCQ, TRUE_FALSE, FILL_BLANK; server grading; explanations; attempt history                    | SHORT_ANSWER rubric grading, matching, step-by-step, daily practice |
+| Progress        | Mastery tree, weakness list, lesson-completion events                                         | Study plans, streaks, XP, badges                                    |
+| Admin           | **None** — content via CLI, KYC optional per `D-KYC`                                          | Full admin app                                                      |
+| Mobile          | Real data on every screen, loading/empty/error/offline states, internal builds                | Full a11y/perf budget, deep links beyond lesson and tutor           |
+| Hardening       | Privacy policy, terms, AI disclosure, account deletion, rate limits, managed secrets, backups | Pen test, ASVS review, staged rollout, load test                    |
+| Metrics         | Funnel, attempts, accuracy, mastery movement                                                  | Assessment-to-assessment improvement                                |
 
-**Scope by phase** (day estimates are the MVP subset of each phase, not additions):
+**How to read the estimates:** each column is gross work, not critical path — the mobile slice is built alongside its API and content work runs in parallel, so the task estimates inside a phase sum above the phase duration in this table. Multiply by ~1.5 for part-time; divide by ~1.8 for two developers plus content help.
 
-| Phase                       | Full plan              | MVP                    | What is cut                                                                                                    |
-| --------------------------- | ---------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 0 — Foundations             | 10 d                   | **4 d**                | Only D5/D6, D8 (prefix, body limit, trust proxy), D9, e2e harness and CI remain; D1–D4, D7, D12–D13 are closed |
-| 1 — Curriculum + onboarding | 12 d                   | **9 d**                | Physics/Chemistry authoring; three subjects only                                                               |
-| 2 — Tutor + Teach Me        | 15 d                   | **13 d**               | `translate`                                                                                                    |
-| 3 — Upload + OCR + homework | 10 d                   | **8 d**                | PDF; pasted text only                                                                                          |
-| 4 — Quizzes + grading       | 12 d                   | **10 d**               | Short-answer grading, daily practice                                                                           |
-| 5 — Mastery                 | 12 d                   | **5 d**                | Study plans; mastery tree and weaknesses only                                                                  |
-| 6 — Mobile integration      | 10 d                   | **8 d**                | Full a11y/perf budget                                                                                          |
-| 7 — Gamification            | 6 d                    | **0**                  | Whole phase                                                                                                    |
-| 8 — Admin app               | 12 d                   | **0**                  | Whole phase; CLI + direct DB instead                                                                           |
-| 9 — Hardening               | 12 d                   | **6 d**                | Pen test, ASVS review, load test                                                                               |
-| 10 — Staging/launch         | 14 d                   | **7 d**                | Staged rollout, launch comms                                                                                   |
-| **Total**                   | ~20-week critical path | **≈70 developer-days** | ~14 weeks solo; ~9–10 weeks with two developers plus a content editor                                          |
+**Scope by phase** — the MVP subset and what each phase gives up:
 
-Store review and the beta soak are calendar time that scope cuts cannot compress: expect roughly **4 weeks** after the last engineering day before a public listing.
+| Phase                       | Full v1   | MVP                    | Cut                                                                                      |
+| --------------------------- | --------- | ---------------------- | ---------------------------------------------------------------------------------------- |
+| 0 — Remaining foundations   | 5 d       | **3 d**                | Only D14, D9/D10, D8 remainder, e2e harness, CI (D11's gate landed; boot assertion open) |
+| 1 — Curriculum + onboarding | 10 d      | **8 d**                | Physics/Chemistry authoring                                                              |
+| 2 — Tutor + Teach Me        | 15 d      | **13 d**               | `translate`                                                                              |
+| 3 — Upload + OCR + homework | 10 d      | **8 d**                | PDF, multi-page batches                                                                  |
+| 4 — Quizzes + grading       | 12 d      | **9 d**                | Short-answer grading, daily practice                                                     |
+| 5 — Mastery                 | 9 d       | **4 d**                | Study plans; tree + weaknesses only                                                      |
+| 6 — Mobile integration      | 10 d      | **8 d**                | Full a11y/perf budget                                                                    |
+| 7 — Gamification            | 6 d       | **0**                  | Whole phase                                                                              |
+| 8 — Admin app               | 12 d      | **0**                  | Whole phase                                                                              |
+| 9 — Hardening               | 12 d      | **6 d**                | Pen test, ASVS review, load test                                                         |
+| 10 — Staging/launch         | 12 d      | **8 d**                | Staged rollout, launch comms                                                             |
+| **Total**                   | ~20 weeks | **≈67 developer-days** | ~14 weeks solo; ~9–10 weeks with two developers plus a content editor                    |
+
+Store review and the beta soak are calendar time that scope cannot compress: expect ~4 weeks after the last engineering day.
 
 **MVP exit criteria**
 
-1. One scripted device run end to end: onboarding → lesson → tutor → Teach Me → photo homework → quiz → mastery movement, all on real ingested content.
+1. One scripted device run end to end: onboarding → lesson → tutor → Teach Me → photo homework → quiz → mastery movement, on real ingested content.
 2. Closed beta of 20–50 Grade 12 students on TestFlight + Play internal for two weeks, crash-free sessions ≥ 99.5%.
 3. Blended AI cost ≤ $0.015 per active student-day; quotas enforced and remaining usage visible before the limit is hit.
 4. Licence recorded for the three shipped subjects; no `REFERENCE_ONLY` passage served verbatim (verified by a serialisation test).
-5. Privacy policy, terms, AI disclosure, and a working account-deletion path (rows and objects gone).
-6. CI green on lint, typecheck, unit and e2e; one rollback rehearsed.
+5. Privacy policy, terms, AI disclosure, and a working account deletion path (rows **and** objects gone).
+6. CI green on lint and typecheck; one rollback rehearsed.
 
-**Decisions taken for MVP** (these close the spec ↔ plan gaps listed in [§E.5](#e5-known-spec--plan-gaps)):
+**MVP decisions that close the spec gaps** ([Appendix E.6](#e6-mvp-cut-decisions)): pasted text satisfies the spec's "PDF/text" must-have; flashcards and saved notes are v1.1/v1.2; a Burmese/English string catalogue covers onboarding and navigation only; question types are MCQ/TRUE_FALSE/FILL_BLANK (`FEATURE-SPEC.md` §4.5 is annotated to match); learning metrics start with funnel, attempts, accuracy and mastery movement.
 
-| Gap                     | Decision                                                                                                                                                        |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PDF / text materials    | MVP ships **pasted text** through the Phase 3 extracted-text path; PDF stays v1.2. The spec's "basic PDF/text support" is met by text.                          |
-| Flashcards, saved notes | v1.1/v1.2 per §20; not in MVP.                                                                                                                                  |
-| Burmese-first UI        | MVP adds a minimal UI string catalogue (Burmese default, English toggle) for onboarding and navigation, task 1.21 below; copy review of lesson content is v1.1. |
-| Question types          | MVP = MCQ, TRUE_FALSE, FILL_BLANK. SHORT_ANSWER, matching and step-by-step are v1.1; §4.5 of the spec is annotated to match.                                    |
-| Learning metrics        | MVP instruments the funnel plus attempts/accuracy/mastery movement; "improvement between assessments" needs a mastery baseline and is v1.1.                     |
-
-**Added MVP task — 1.21 UI string catalogue.** Extract onboarding and navigation copy into a single Burmese/English catalogue with a device-language default and an explicit toggle; no other screen is localised in MVP. Acceptance: switching language changes navigation and onboarding labels without restarting the app, and no screen shows a raw key.
-
-**MVP's dominant risk:** if `D-CURRICULUM` resolves to `REFERENCE_ONLY`, all three subject bodies must be rewritten before Phase 1 can publish. That is content work (roughly 10–15 days, parallelisable to a writer), not engineering, and it sits on the critical path. If it slips, ship Mathematics + English first rather than delaying the engineering track.
+**MVP's dominant risk:** if `D-CURRICULUM` resolves to `REFERENCE_ONLY`, three subject bodies must be rewritten before Phase 1 can publish — 10–15 content days on the critical path, not engineering. If it slips, ship Mathematics + English first rather than delaying the engineering track.
 
 ---
 
@@ -294,512 +313,199 @@ Store review and the beta soak are calendar time that scope cuts cannot compress
         ┌──────────────────────────────────────────────────────┐
         │  NestJS API (stateless, horizontal)                  │
         │  AuthGuard → RolesGuard → Throttler → Validation     │
-        │  modules: auth profile curriculum conversation       │
-        │           upload quiz mastery study-plan progress    │
-        │           admin audit                                │
+        │  auth profile content curriculum conversation        │
+        │  upload quiz mastery study-plan progress admin       │
         └───┬───────────┬──────────────┬──────────────┬────────┘
             │           │              │              │
-            ▼           ▼              ▼              ▼
-     ┌──────────┐ ┌───────────┐ ┌────────────┐ ┌──────────────┐
-     │ Postgres │ │  Redis    │ │  S3/R2     │ │ LLM / OCR    │
-     │ (Prisma) │ │ BullMQ +  │ │ presigned  │ │ via adapter  │
-     │          │ │ cache +   │ │ uploads    │ │ (streaming)  │
-     │          │ │ rate limit│ │            │ │              │
-     └──────────┘ └───────────┘ └────────────┘ └──────────────┘
-            │
-            ▼
-     ┌──────────────────────────────────────────────────────┐
-     │ Observability: Sentry · pino → log drain · OTel → APM │
-     └──────────────────────────────────────────────────────┘
+      ┌─────▼─────┐ ┌───▼────┐  ┌──────▼──────┐ ┌─────▼─────┐
+      │ PostgreSQL│ │ Redis  │  │ Object store│ │ LLM APIs  │
+      │ Prisma    │ │ quota  │  │ R2 (media)  │ │ provider  │
+      │           │ │ queue  │  │             │ │ adapters  │
+      └───────────┘ └────────┘  └─────────────┘ └───────────┘
 ```
 
-**Offline content pipeline (not on the request path)**
+Principles:
 
-```
-content/sources/g12/<subject>/       (GMS bundle: md + meta.json + images)
-        │
-        ▼
-import-gms CLI
-  1. validate manifest + checksums
-  2. parse meta.table_of_contents → chapter/lesson skeleton
-  3. normalize headings (dedupe, drop Example/Solution noise)
-  4. segment markdown by heading + TOC page map
-  5. rewrite image refs → LessonAsset rows, upload to R2
-  6. detect gaps (empty sections, broken refs) → import report
-        │
-        ▼
-Destination tables: SourceDocument · Chapter · Lesson · LessonAsset · ContentImport
-        │
-        ▼
-Admin QA queue (preview, edit, publish) ──► published curriculum cache
-```
-
-The importer is a **CLI + admin job**, never a runtime scrape. It is idempotent, keyed on `(sourceDocumentId, pageStart, title)`, and writes a machine-readable report so a re-run is safe.
-
-**Key architectural decisions**
-
-| Decision          | Choice                                                                                                | Rationale                                                                                                                                                                          |
-| ----------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API style         | REST + SSE, versioned `/v1`                                                                           | Simplest for Expo; SSE is well-supported and debuggable; GraphQL adds cost with no benefit here                                                                                    |
-| Streaming         | `POST /v1/conversations/:id/messages` returns `text/event-stream`                                     | Works over `expo/fetch` streaming; avoids WebSocket lifecycle on mobile. **Verify the exact SDK 58 streaming API against `docs.expo.dev/versions/v58.0.0` before implementation.** |
-| Auth              | Stateless access JWT (15 min) + rotating refresh token in `Session` (30 days)                         | Already built; add reuse detection and device metadata                                                                                                                             |
-| Long jobs         | BullMQ on Redis (OCR, quiz generation, study-plan generation)                                         | Avoids holding HTTP connections; retry + backoff built in                                                                                                                          |
-| File uploads      | Presigned PUT to S3-compatible storage; API never proxies bytes                                       | Cheaper, simpler, scales                                                                                                                                                           |
-| AI provider       | Adapter interface, OpenAI-compatible first                                                            | Avoids lock-in; one code path covers OpenAI, Azure, OpenRouter, Together, vLLM                                                                                                     |
-| Content           | DB-backed `Subject → Chapter → Lesson` with markdown body + `LessonAsset` images                      | Admin can author and publish without a deploy                                                                                                                                      |
-| Content ingestion | Idempotent CLI importer from GMS bundles, then admin QA; no runtime scraping                          | Reproducible, reviewable, and tolerant of imperfect extraction                                                                                                                     |
-| Math              | Store LaTeX verbatim (`$$…$$`); render with KaTeX on mobile                                           | ~1,100 equations must survive import and display                                                                                                                                   |
-| Grounding         | Lesson-scoped prompt stuffing in v1; embeddings/pgvector only if cross-lesson search proves necessary | Most lessons fit in 2–4k tokens; avoids a vector DB in v1                                                                                                                          |
-| Admin auth        | Same identity system, `ADMIN` role + strict CORS + IP allowlist in staging                            | No second auth system to secure; add 2FA post-v1                                                                                                                                   |
-| Mobile data       | Generated types from OpenAPI + React Query hooks per domain                                           | Eliminates hand-written drift                                                                                                                                                      |
-
-**Anti-corruption boundaries**
-
-- `src/ai/` is the only place that knows about LLM vendors. No vendor SDK types leak into domain services.
-- `src/storage/` is the only place that knows about S3. Services receive `{ url, key }`.
-- Domain services never accept `userId` from the request body. `@CurrentUser()` is the only source of identity. (The existing `Create*Dto` classes all have `userId` fields — delete them.)
+- **One deployment, stateless API.** Scale horizontally behind a load balancer; never hold session state in memory.
+- **Redis is the only new infrastructure dependency in MVP** — quota counters and the OCR job queue. If Redis is delayed, quotas fall back to `UsageLog` aggregates (slower, still correct).
+- **Deterministic code owns truth; the LLM owns language.** Grading, mastery, quotas and plan validation are code. The model explains, generates and rephrases.
+- **Per-screen fetches, no full-tree endpoint.** `subjects → chapters → lesson` keeps payloads small on 3G and lets each screen cache independently.
+- **The AI layer is a module, not a service call.** Providers sit behind one interface so a model swap is a config change.
 
 ---
 
 ## 5. Data model changes
 
-All migrations follow **expand → migrate → contract**. Never drop a column in the same release that stops writing it. Each migration is reversible or has a documented forward-fix.
+Every migration follows **expand → migrate → contract**; never drop a column in the release that stops writing it.
 
 ### 5.1 New enums
 
 ```prisma
-enum TutorMode {
-  CHAT
-  TEACH_ME
-  HOMEWORK
-  ENGLISH        // reserved; not exposed in v1 UI
-}
-
-enum MessageStatus {
-  COMPLETE
-  PARTIAL      // client disconnected mid-stream
-  FAILED
-}
-
-enum UploadStatus {
-  PENDING      // presigned URL issued
-  UPLOADED     // client confirmed
-  PROCESSING   // OCR/job running
-  READY
-  FAILED
-}
-
-enum MasteryScope {
-  SUBJECT
-  CHAPTER
-  LESSON
-}
-
-enum QuizSource {
-  LESSON
-  UPLOAD
-  WEAKNESS
-  DAILY_PRACTICE
-  ADMIN
-}
-
-enum AchievementCode {
-  FIRST_LESSON
-  FIRST_QUIZ
-  STREAK_3
-  STREAK_7
-  STREAK_30
-  MASTERY_50
-  MASTERY_80
-  PERFECT_QUIZ
-  HOMEWORK_HELPER
-  NIGHT_OWL
-}
-
-enum ContentFormat {
-  MARKDOWN        // plain markdown, optional LaTeX
-  MARKDOWN_LATEX  // contains $$…$$ blocks; renderer must support math
-}
-
-enum AssetKind {
-  IMAGE
-  DIAGRAM
-  FIGURE
-  TABLE
-  PDF
-}
-
-enum ImportStatus {
-  DRAFT
-  PARSED
-  NEEDS_REVIEW
-  PUBLISHED
-  FAILED
-}
-
-enum SourceLicense {
-  OWNED
-  LICENSED
-  PERMISSION_GRANTED
-  REFERENCE_ONLY   // may inform scope/eval, must not be served verbatim
-}
+enum TutorMode    { CHAT TEACH_ME HOMEWORK }        // ENGLISH reserved, not exposed
+enum MessageStatus{ COMPLETE PARTIAL FAILED }
+enum UploadStatus { PENDING UPLOADED PROCESSING READY FAILED }
+enum QuizSource   { LESSON UPLOAD WEAKNESS DAILY_PRACTICE ADMIN }
+enum ContentFormat{ MARKDOWN MARKDOWN_LATEX }
+enum AssetKind    { IMAGE DIAGRAM FIGURE TABLE }
+enum ImportStatus { DRAFT PARSED NEEDS_REVIEW PUBLISHED FAILED }
+enum SourceLicense{ OWNED LICENSED PERMISSION_GRANTED REFERENCE_ONLY }
+enum ReportStatus { OPEN TRIAGED RESOLVED DISMISSED }
 ```
+
+`MasteryScope`, `QuestionType`, `Difficulty`, `AttemptStatus`, `UploadType` and `StudyPlanStatus` already exist. `AchievementCode` is deferred with Phase 7.
 
 ### 5.2 Model changes
 
-| Model           | Change                                                                                                                                                                                                                                   | Why                                                                                                 |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `User`          | `onboardedAt DateTime?`, `timezone String? @default("Asia/Yangon")`, `deletedAt DateTime?`                                                                                                                                               | Onboarding gate; streak day boundaries; soft delete/erasure                                         |
-| `Profile`       | `level Difficulty @default(EASY)` (rename to `learnerLevel` if clearer), `weeklyGoalMinutes Int @default(0)`, `preferredLanguage Language @default(BILINGUAL)`                                                                           | Adaptive difficulty seed; goals                                                                     |
-| `Conversation`  | `mode TutorMode @default(CHAT)`, `uploadId String?`, `lastMessageAt DateTime?`, `summary String?`                                                                                                                                        | Teach Me/homework are conversation modes, not separate tables; `summary` enables context truncation |
-| `Message`       | `status MessageStatus @default(COMPLETE)`, `promptVersion String?`, `latencyMs Int?`, `feedback String?` (`UP`/`DOWN`), `clientId String?`                                                                                               | Idempotency, eval traceability, quality signal                                                      |
-| `Upload`        | `status UploadStatus @default(PENDING)`, `storageKey String`, `ocrProvider String?`, `ocrError String?`, `pageCount Int?`, `deletedAt DateTime?`                                                                                         | Real upload lifecycle                                                                               |
-| `Quiz`          | `source QuizSource @default(LESSON)`, `promptVersion String?`, `generationMeta Json?`                                                                                                                                                    | Provenance and reproducibility                                                                      |
-| `Question`      | `answerSpec Json?`, `rubric String?`, `explanationGeneratedAt DateTime?`                                                                                                                                                                 | Structured grading for fill/short answer                                                            |
-| `MasteryScore`  | **Replace scope columns** with `scopeType MasteryScope`, `scopeId String`, `lastCorrectAt DateTime?`; `@@unique([userId, scopeType, scopeId])`                                                                                           | Fixes D5; supports all three levels                                                                 |
-| `StudyPlan`     | `generatedFrom Json?`, `targetExam String?`                                                                                                                                                                                              | Reproducible plans                                                                                  |
-| `StudyPlanItem` | `reason String?`, `estimatedMinutes Int?`                                                                                                                                                                                                | Explain _why_ an item is in the plan                                                                |
-| `UsageLog`      | `@@index([userId, action, createdAt])`, `costUsd Decimal? @db.Decimal(10,6)`, `provider String?`                                                                                                                                         | Quota queries and cost dashboards                                                                   |
-| `Subject`       | `grade Grade` **non-null**, `code String` **non-null**, `curriculumVersion String?`, `sourceDocumentId String?`, `@@unique([grade, code])`                                                                                               | Fixes D6; stable identifiers for seeding; links to the ingested source                              |
-| `Chapter`       | `pageStart Int?`, `pageEnd Int?`, `sourceRef String?`                                                                                                                                                                                    | Page citations and provenance                                                                       |
-| `Lesson`        | `sourceDocumentId String?`, `contentFormat ContentFormat @default(MARKDOWN)`, `pageStart Int?`, `pageEnd Int?`, `objectives String[]`, `estimatedMinutes Int?`, `checksum String?`, `publishedAt DateTime?`, `contentEditedAt DateTime?` | Import provenance, math format, citation ranges, publish control, drift detection                   |
-| `Session`       | `lastUsedAt DateTime?`, `revokedReason String?`                                                                                                                                                                                          | Refresh reuse detection and support                                                                 |
-| `Question`      | `@@index([quizId, type])`                                                                                                                                                                                                                | Analytics                                                                                           |
+| Model           | Change                                                                                                                                                                                                                           | Why                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `User`          | `onboardedAt DateTime?`, `timezone String @default("Asia/Yangon")`, `deletedAt DateTime?`                                                                                                                                        | Onboarding gate; streak day boundaries; account deletion                                                                                                   |
+| `Profile`       | `learnerLevel Difficulty @default(EASY)`, `weeklyGoalMinutes Int @default(0)`                                                                                                                                                    | Adaptive difficulty seed; goals                                                                                                                            |
+| `Conversation`  | `mode TutorMode @default(CHAT)`, `uploadId String?`, `lastMessageAt DateTime?`, `summary String?`                                                                                                                                | Teach Me and homework are conversation modes, not new tables; `summary` bounds context growth. D15: default `language` from the user at creation, not `EN` |
+| `Message`       | `status MessageStatus @default(COMPLETE)`, `promptVersion String?`, `latencyMs Int?`, `feedback String?`, `clientId String?`, `@@unique([conversationId, clientId])`                                                             | Idempotent retries, eval traceability, quality signal                                                                                                      |
+| `Upload`        | `status UploadStatus @default(PENDING)`, `storageKey String`, `ocrProvider String?`, `ocrError String?`, `pageCount Int?`, `deletedAt DateTime?`                                                                                 | Real upload lifecycle instead of a bare `url`                                                                                                              |
+| `Quiz`          | `source QuizSource @default(LESSON)`, `promptVersion String?`, `generationMeta Json?`                                                                                                                                            | Provenance and reproducibility                                                                                                                             |
+| `Question`      | `answerSpec Json?`, `rubric String?`, `@@index([quizId, type])`                                                                                                                                                                  | Fill-blank needs an accepted-answer list; short answer needs a rubric                                                                                      |
+| `MasteryScore`  | `lastCorrectAt DateTime?`                                                                                                                                                                                                        | Recency weighting and weakness ranking                                                                                                                     |
+| `StudyPlan`     | `generatedFrom Json?`, `targetExam String?`                                                                                                                                                                                      | Reproducible plans                                                                                                                                         |
+| `StudyPlanItem` | `reason String?`, `estimatedMinutes Int?`                                                                                                                                                                                        | Say _why_ an item is in the plan                                                                                                                           |
+| `UsageLog`      | `costUsd Decimal? @db.Decimal(10,6)`, `provider String?`, `@@index([userId, action, createdAt])`                                                                                                                                 | Quota queries and cost dashboards                                                                                                                          |
+| `Subject`       | `curriculumVersion String?`, `sourceDocumentId String?`                                                                                                                                                                          | Link content to its provenance                                                                                                                             |
+| `Chapter`       | `pageStart Int?`, `pageEnd Int?`, `sourceRef String?`                                                                                                                                                                            | Page citations                                                                                                                                             |
+| `Lesson`        | `sourceDocumentId String?`, `contentFormat ContentFormat @default(MARKDOWN)`, `pageStart/pageEnd Int?`, `objectives String[]`, `estimatedMinutes Int?`, `checksum String?`, `publishedAt DateTime?`, `contentEditedAt DateTime?` | Import provenance, math rendering, citation ranges, publish control, drift detection                                                                       |
+| `Session`       | `lastUsedAt DateTime?`, `revokedReason String?`                                                                                                                                                                                  | Refresh reuse detection, support                                                                                                                           |
 
 ### 5.3 New models
 
-```prisma
-model SourceDocument {
-  id            String        @id @default(cuid())
-  grade         Grade
-  subjectCode   String
-  title         String
-  publisher     String?
-  edition       String?
-  license       SourceLicense @default(REFERENCE_ONLY)
-  licenseNote   String?
-  pageCount     Int?
-  checksum      String        @unique   // sha256 of the source markdown
-  metadata      Json?                   // GMS meta.json, verbatim
-  status        ImportStatus  @default(DRAFT)
-  lessons       Lesson[]
-  imports       ContentImport[]
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  @@unique([grade, subjectCode, edition])
-}
+| Model                             | Key fields                                                                                                          | Purpose                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `SourceDocument`                  | `subjectId, grade, title, edition, language, publisher, license SourceLicense, checksum, pageCount, importStatus`   | One row per ingested bundle; the licence gate lives here    |
+| `LessonAsset`                     | `lessonId, kind AssetKind, storageKey, alt, page, width, height, checksum`                                          | Figure provenance and CDN delivery (~330 files)             |
+| `TeachSession`                    | `userId, conversationId, lessonId, style, step, attempts, hintsUsed, completedAt`                                   | Teach Me state machine; one active session per conversation |
+| `ContentReport`                   | `userId, messageId?, questionId?, reason, note, status ReportStatus, reviewedById?, reviewedAt`                     | Answer reporting (spec §10)                                 |
+| `LessonCompletion`                | `userId, lessonId, completedAt`, `@@unique([userId, lessonId])`                                                     | Learning history and the mastery feed                       |
+| `DailyActivity`                   | `userId, date @db.Date, minutes, xp, lessonsCompleted, questionsAnswered, correctCount`, `@@unique([userId, date])` | Progress charts without scanning `UsageLog`                 |
+| `ContentChunk`                    | `lessonId, order, heading, body, pageStart, pageEnd`, reserved `embedding vector(1536)?`                            | Chunking now; pgvector retrieval is a v1.1 upgrade          |
+| `Achievement` / `UserAchievement` | `code, title, description` / `userId, code, unlockedAt`                                                             | Phase 7 only — do not create until then                     |
 
-model LessonAsset {
-  id           String    @id @default(cuid())
-  lessonId     String
-  lesson       Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  kind         AssetKind @default(IMAGE)
-  storageKey   String
-  url          String
-  alt          String?
-  caption      String?
-  page         Int?
-  order        Int       @default(0)
-  width        Int?
-  height       Int?
-  mimeType     String?
-  checksum     String?
-  createdAt    DateTime  @default(now())
-  @@index([lessonId, order])
-}
-
-model ContentImport {
-  id               String        @id @default(cuid())
-  sourceDocumentId String?
-  sourceDocument   SourceDocument? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
-  status           ImportStatus  @default(DRAFT)
-  report           Json?         // per-section accepted/rejected/gap + broken refs
-  chaptersCreated  Int           @default(0)
-  lessonsCreated   Int           @default(0)
-  assetsCreated    Int           @default(0)
-  startedAt        DateTime      @default(now())
-  finishedAt       DateTime?
-  createdById      String
-  createdAt        DateTime      @default(now())
-  @@index([status, createdAt])
-}
-
-model ContentChunk {
-  id         String   @id @default(cuid())
-  lessonId   String
-  lesson     Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  order      Int
-  heading    String?
-  text       String
-  pageStart  Int?
-  pageEnd    Int?
-  tokens     Int
-  embedding  Unsupported("vector(1536)")?  // v1.1; only if pgvector is enabled
-  createdAt  DateTime @default(now())
-  @@index([lessonId, order])
-}
-
-model TeachSession {
-  id             String   @id @default(cuid())
-  userId         String
-  conversationId String   @unique
-  lessonId       String?
-  step           String   @default("DIAGNOSE") // DIAGNOSE | EXPLAIN | CHECK | HINT | RETRY | PRACTICE | SUMMARY
-  state          Json     @default("{}")       // question index, hint level, concept list
-  startedAt      DateTime @default(now())
-  completedAt    DateTime?
-  @@index([userId, startedAt])
-}
-
-model DailyActivity {
-  id          String   @id @default(cuid())
-  userId      String
-  date        DateTime @db.Date
-  xp          Int      @default(0)
-  minutes     Int      @default(0)
-  questions   Int      @default(0)
-  correct     Int      @default(0)
-  @@unique([userId, date])
-  @@index([userId, date])
-}
-
-model Achievement {
-  code        AchievementCode @id
-  name        String
-  description String
-  xpReward    Int             @default(0)
-}
-
-model UserAchievement {
-  userId        String
-  achievementId AchievementCode
-  unlockedAt    DateTime @default(now())
-  @@id([userId, achievementId])
-}
-
-model ContentReport {
-  id          String   @id @default(cuid())
-  userId      String
-  messageId   String?
-  reason      String
-  detail      String?
-  status      String   @default("OPEN") // OPEN | REVIEWED | ACTIONED
-  createdAt   DateTime @default(now())
-  @@index([status, createdAt])
-}
-
-model AuditLog {
-  id         String   @id @default(cuid())
-  actorId    String
-  action     String   // "kyc.approve", "lesson.publish", "user.role_change"
-  targetType String
-  targetId   String
-  metadata   Json?
-  ip         String?
-  createdAt  DateTime @default(now())
-  @@index([actorId, createdAt])
-  @@index([targetType, targetId])
-}
-```
-
-**Relations to add on existing models** (required for the above to compile):
-
-```prisma
-model Subject {
-  sourceDocumentId String?
-  sourceDocument   SourceDocument? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
-}
-
-model Lesson {
-  sourceDocumentId String?
-  sourceDocument   SourceDocument? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
-  assets           LessonAsset[]
-  chunks           ContentChunk[]
-}
-```
-
-`ContentChunk.embedding` is commented as v1.1 on purpose: enabling `pgvector` requires the extension and an embedding provider, neither of which v1 needs. v1 sends the whole lesson body (2–4k tokens) to the model.
+**Not modelled, deliberately:** a `Tutor` or `Teacher` table. The app's "teacher chat" screens are hardcoded personas; the product's tutor is an AI, and real teacher/classroom support is v1.4+.
 
 ### 5.4 Migration plan
 
-| Migration                 | Contents                                                                                                                                     | Safety                                                            |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `m1_fix_subject_identity` | Backfill `Subject.grade`/`code`, add NOT NULL, drop old unique, add `@@unique([grade, code])`                                                | Backfill from existing rows; fail loudly if any null              |
-| `m2_mastery_scope`        | Add `scopeType`, `scopeId`; backfill from `lessonId`/`chapterId`/`subjectId`; drop old columns and unique                                    | Existing table is empty in practice; still write backfill SQL     |
-| `m3_tutor_runtime`        | `TutorMode`, `MessageStatus`, new `Conversation`/`Message` columns                                                                           | Additive                                                          |
-| `m4_uploads`              | `UploadStatus`, storage fields, `deletedAt`                                                                                                  | Additive                                                          |
-| `m5_quiz_provenance`      | `QuizSource`, `answerSpec`, `rubric`, indexes                                                                                                | Additive                                                          |
-| `m6_progress`             | `DailyActivity`, `Achievement`, `UserAchievement`, `AuditLog`, `ContentReport`                                                               | Additive                                                          |
-| `m7_teach`                | `TeachSession`, `Conversation.mode`, `summary`                                                                                               | Additive                                                          |
-| `m8_user_lifecycle`       | `onboardedAt`, `timezone`, `deletedAt`, `Session.lastUsedAt`                                                                                 | Additive                                                          |
-| `m9_content_pipeline`     | `SourceDocument`, `LessonAsset`, `ContentImport`, `ContentChunk`; `Lesson`/`Chapter` provenance + publish fields; `Subject.sourceDocumentId` | Additive; run before the first import                             |
-| `m10_content_license`     | Backfill `SourceDocument.license` from the licence decision; constraint that a published lesson must have a non-`REFERENCE_ONLY` source      | Additive + check constraint; do **not** publish before this lands |
+| #   | Migration                      | Contents                                                                                                                                           |
+| --- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| m1  | `tutor_modes_and_message_meta` | New enums; `Conversation.mode/uploadId/summary/lastMessageAt`; `Message.status/promptVersion/latencyMs/feedback/clientId` + unique                 |
+| m2  | `content_provenance`           | `SourceDocument`, `LessonAsset`, provenance columns on `Subject`/`Chapter`/`Lesson`                                                                |
+| m3  | `upload_lifecycle`             | `Upload.status/storageKey/ocr*/pageCount/deletedAt`                                                                                                |
+| m4  | `quiz_provenance`              | `Quiz.source/promptVersion/generationMeta`; `Question.answerSpec/rubric`                                                                           |
+| m5  | `learner_progress`             | `LessonCompletion`, `DailyActivity`, `MasteryScore.lastCorrectAt`, `User.onboardedAt/timezone/deletedAt`, `Profile.learnerLevel/weeklyGoalMinutes` |
+| m6  | `teach_and_reports`            | `TeachSession`, `ContentReport`, `ReportStatus`                                                                                                    |
+| m7  | `usage_cost`                   | `UsageLog.costUsd/provider` + index                                                                                                                |
 
-**Rules**
-
-- Every migration has a `-- name` and a one-line comment describing intent.
-- Run `prisma migrate diff` against staging before merging to confirm no drift.
-- Destructive migrations (m1, m2) run in a maintenance window, with a verified backup and a tested down-path.
-- Seed data is idempotent (`upsert` keyed on `[grade, code]` / `[chapterId, name]`) so it can run on every deploy.
+Backfill rules: `deletedAt`/`onboardedAt` stay null (demo users are treated as onboarded by the demo seed), `contentFormat` defaults to `MARKDOWN`, seeded uploads become `READY`, seeded system quizzes become `source = ADMIN`. All migrations are additive, so each is reversible by dropping the new columns.
 
 ---
 
-## 6. Target API surface (v1)
+## 6. Target API surface
 
-All routes are prefixed `/v1`. All responses use the existing envelope `{ success, message, data }`. All authenticated routes derive identity from the access token; **no route accepts `userId` in the body**.
+All routes are under `/v1`; `/health` stays outside the prefix, and the controller's empty alias currently resolves to `/v1` rather than `/` (D18). Every response uses the existing envelope `{ success, message, data }`. **No route accepts `userId` in a body or path** — identity comes from the access token.
+
+**Status legend:** ✅ exists · 🔧 exists, needs changes · 🔨 to build · ⏭ deferred beyond MVP.
 
 ### 6.1 Auth & account
 
-| Method | Path                           | Auth   | Notes                                    |
-| ------ | ------------------------------ | ------ | ---------------------------------------- |
-| POST   | `/auth/otp/request`            | public | Throttled 5/min/email + 10/min/IP        |
-| POST   | `/auth/sign-up`                | public | Creates `Profile` row (fix D7)           |
-| POST   | `/auth/login`                  | public |                                          |
-| POST   | `/auth/google`                 | public | Creates `Profile` row                    |
-| POST   | `/auth/refresh`                | public | Rotating; reuse detection revokes family |
-| POST   | `/auth/logout`                 | public | Revokes one session                      |
-| POST   | `/auth/logout-all`             | user   | Fixed by D1                              |
-| GET    | `/auth/me`                     | user   | Fixed by D1; returns safe fields only    |
-| POST   | `/auth/reset-password/verify`  | public |                                          |
-| POST   | `/auth/reset-password/confirm` | public |                                          |
-| PATCH  | `/auth/password`               | user   | Requires current password                |
-| DELETE | `/auth/account`                | user   | Soft-delete + erase job                  |
+| Method | Path                                                                   | Status | Notes                              |
+| ------ | ---------------------------------------------------------------------- | ------ | ---------------------------------- |
+| POST   | `/auth/otp/request` · `/auth/sign-up` · `/auth/login` · `/auth/google` | ✅     | Throttled; creates `Profile`       |
+| POST   | `/auth/refresh` · `/auth/logout`                                       | ✅     | Rotating; add reuse detection (m1) |
+| GET    | `/auth/me` · POST `/auth/logout-all`                                   | ✅     | Guarded                            |
+| POST   | `/auth/reset-password/verify` · `/auth/reset-password/confirm`         | ✅     |                                    |
+| PATCH  | `/auth/password`                                                       | 🔨     | Requires the current password      |
+| DELETE | `/auth/account`                                                        | 🔨     | Soft delete + erase job            |
 
 ### 6.2 Profile & onboarding
 
-| Method | Path                      | Auth | Notes                                                                                                    |
-| ------ | ------------------------- | ---- | -------------------------------------------------------------------------------------------------------- |
-| GET    | `/profile`                | user | Safe projection only (fix D3)                                                                            |
-| PATCH  | `/profile`                | user | `name`, `avatarUrl`, `language`, `grade`, `targetExam`, `studyGoal`, `learnerLevel`, `weeklyGoalMinutes` |
-| POST   | `/onboarding`             | user | Atomic: grade + language + preferred subject IDs + exam target + daily goal; sets `onboardedAt`          |
-| GET    | `/progress/summary`       | user | XP, streak, level, weekly minutes, mastery headline                                                      |
-| GET    | `/progress/daily?from&to` | user | `DailyActivity` series for charts                                                                        |
-| GET    | `/achievements`           | user | Definition list + unlock state                                                                           |
-| POST   | `/events`                 | user | Whitelisted client events (lesson opened, screen viewed) → `UsageLog`/analytics                          |
+| Method | Path                      | Status | Notes                                                                                           |
+| ------ | ------------------------- | ------ | ----------------------------------------------------------------------------------------------- |
+| GET    | `/profile`                | ✅     | Safe projection                                                                                 |
+| PATCH  | `/profile`                | 🔨     | `name, avatarUrl, language, grade, targetExam, studyGoal, learnerLevel, weeklyGoalMinutes`      |
+| POST   | `/onboarding`             | 🔨     | Atomic: grade + language + preferred subject ids + exam target + daily goal; sets `onboardedAt` |
+| GET    | `/progress/summary`       | 🔨     | XP, streak, weekly minutes, mastery headline                                                    |
+| GET    | `/progress/daily?from&to` | ⏭      | v1.1 (Phase 7)                                                                                  |
 
 ### 6.3 Curriculum
 
-| Method | Path                     | Auth | Notes                                                                                                   |
-| ------ | ------------------------ | ---- | ------------------------------------------------------------------------------------------------------- |
-| GET    | `/subjects?grade=`       | user | Cached 5 min                                                                                            |
-| GET    | `/subjects/:id`          | user | Includes chapter count                                                                                  |
-| GET    | `/subjects/:id/chapters` | user | Ordered; excludes soft-deleted                                                                          |
-| GET    | `/chapters/:id`          | user | Includes lessons (metadata only)                                                                        |
-| GET    | `/lessons/:id`           | user | Includes `content`, `contentFormat`, `assets[]`, `pageStart/pageEnd`, breadcrumbs                       |
-| GET    | `/lessons/:id/assets`    | user | Signed CDN URLs; cached                                                                                 |
-| POST   | `/lessons/:id/complete`  | user | Records lesson completion event                                                                         |
-| GET    | `/subjects/:id/coverage` | user | Which chapters/lessons are published, plus `updatedAt` — lets the UI say "content coming soon" honestly |
+| Method | Path                                  | Status | Notes                                                                                                             |
+| ------ | ------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| GET    | `/subject`                            | 🔧     | Add a `grade` filter, pagination and a 5-minute cache; keep the existing path                                     |
+| GET    | `/subject/:id/chapter`                | ✅     | Ordered, soft-delete aware                                                                                        |
+| GET    | `/chapter/:id`                        | ✅     | Lessons are metadata only                                                                                         |
+| GET    | `/chapter/:id/lesson` · `/lesson/:id` | 🔧     | Detail adds `contentFormat`, `assets[]`, `pageStart/pageEnd`, breadcrumbs; content only when `publishedAt` is set |
+| POST   | `/lesson/:id/complete`                | 🔨     | Idempotent upsert into `LessonCompletion`                                                                         |
+| GET    | `/subject/:id/coverage`               | 🔨     | Published vs total per chapter — lets the UI say "coming soon" honestly                                           |
 
-There is deliberately **no single full-tree endpoint**: the mobile client walks `/subjects` → `/subjects/:id/chapters` → `/chapters/:id/lessons` → `/lessons/:id`, so each screen fetches only what it renders. A `GET /curriculum?grade=` route was built and removed (2026-11-16) because nothing used it; re-add it only if a real offline-first requirement appears.
-
-Lesson content is served only when `publishedAt` is set. Draft/imported lessons return `404` to students and `200` to admins.
-
-Admin CRUD is in §6.9.
+There is deliberately **no full-tree endpoint**; the removed `GET /curriculum` stays removed unless a real offline-first requirement appears.
 
 ### 6.4 Tutor & Teach Me
 
-| Method | Path                                  | Auth | Notes                                                                         |
-| ------ | ------------------------------------- | ---- | ----------------------------------------------------------------------------- |
-| POST   | `/conversations`                      | user | `{ title?, subjectId?, chapterId?, lessonId?, language, mode }`               |
-| GET    | `/conversations?cursor&limit`         | user | Cursor pagination, newest first                                               |
-| GET    | `/conversations/:id`                  | user | Messages (paginated), newest 50                                               |
-| PATCH  | `/conversations/:id`                  | user | Title, language                                                               |
-| DELETE | `/conversations/:id`                  | user | Soft delete                                                                   |
-| POST   | `/conversations/:id/messages`         | user | **SSE**. Body `{ content, clientId }`. Emits `meta`, `delta`, `done`, `error` |
-| GET    | `/conversations/:id/messages?before=` | user | History paging                                                                |
-| POST   | `/messages/:id/feedback`              | user | `{ rating: "UP" \| "DOWN", reason? }`                                         |
-| POST   | `/messages/:id/report`                | user | Creates `ContentReport`                                                       |
-| POST   | `/conversations/:id/simplify`         | user | Re-answers last assistant message at a lower level                            |
-| POST   | `/conversations/:id/translate`        | user | Re-answers in the other language                                              |
-| POST   | `/teach-me`                           | user | `{ lessonId, language }` → `{ conversationId, teachSessionId, firstMessage }` |
-| GET    | `/teach-me/:id`                       | user | State machine snapshot                                                        |
-| POST   | `/teach-me/:id/answer`                | user | `{ answer }` → next step, hint, or feedback                                   |
-| POST   | `/teach-me/:id/abandon`               | user |                                                                               |
+| Method         | Path                           | Status | Notes                                                                                                    |
+| -------------- | ------------------------------ | ------ | -------------------------------------------------------------------------------------------------------- |
+| POST           | `/conversations`               | 🔨     | `{ title?, subjectId?, chapterId?, lessonId?, language?, mode }`; language defaults from `User.language` |
+| GET            | `/conversations?cursor&limit`  | 🔨     | Cursor pagination, newest first                                                                          |
+| GET            | `/conversations/:id`           | 🔨     | Last 50 messages; `?before=` for paging                                                                  |
+| PATCH · DELETE | `/conversations/:id`           | 🔨     | Title/language; soft delete                                                                              |
+| POST           | `/conversations/:id/messages`  | 🔨     | **SSE**, body `{ content, clientId }`; emits `meta`, `delta`, `done`, `error`                            |
+| POST           | `/messages/:id/feedback`       | 🔨     | `{ rating: UP\|DOWN, reason? }`                                                                          |
+| POST           | `/messages/:id/report`         | 🔨     | Creates a `ContentReport`                                                                                |
+| POST           | `/conversations/:id/simplify`  | 🔨     | Re-answer the last turn at a lower level                                                                 |
+| POST           | `/conversations/:id/translate` | ⏭      | v1.1 (cut from MVP)                                                                                      |
+| POST           | `/teach-me`                    | 🔨     | `{ lessonId, language }` → `{ conversationId, teachSessionId, firstMessage }`                            |
+| GET            | `/teach-me/:id`                | 🔨     | State-machine snapshot (step, attempts, hints)                                                           |
+| POST           | `/teach-me/:id/answer`         | 🔨     | `{ answer }` → next step, hint, or correction                                                            |
+| POST           | `/teach-me/:id/abandon`        | 🔨     |                                                                                                          |
 
 ### 6.5 Uploads & homework
 
-| Method | Path                               | Auth | Notes                                                                                           |
-| ------ | ---------------------------------- | ---- | ----------------------------------------------------------------------------------------------- |
-| POST   | `/uploads/presign`                 | user | `{ filename, mimeType, size, type }` → `{ uploadId, url, key, expiresIn }`; validates type/size |
-| POST   | `/uploads/:id/complete`            | user | Client confirms; enqueues OCR                                                                   |
-| GET    | `/uploads/:id`                     | user | Status + `extractedText` when ready                                                             |
-| POST   | `/uploads/:id/retry`               | user | Re-enqueue OCR (max 3)                                                                          |
-| DELETE | `/uploads/:id`                     | user | Soft delete + storage cleanup job                                                               |
-| POST   | `/homework`                        | user | `{ uploadId, language }` → conversation + first hint-first message                              |
-| POST   | `/homework/:conversationId/action` | user | `{ action: "HINT" \| "EXPLAIN" \| "TEACH_ME" \| "QUIZ" \| "SUMMARY" }`                          |
+| Method | Path                               | Status | Notes                                                                                                                                                |
+| ------ | ---------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/uploads/presign`                 | 🔨     | `{ filename, mimeType, size, type }` → `{ uploadId, url, key, expiresIn }`; validates type/size (replaces the global multer limit — see `D-STORAGE`) |
+| POST   | `/uploads/:id/complete`            | 🔨     | Client confirms; enqueues OCR                                                                                                                        |
+| GET    | `/uploads/:id`                     | 🔨     | Status + `extractedText` when ready                                                                                                                  |
+| POST   | `/uploads/:id/retry`               | 🔨     | Max 3 attempts                                                                                                                                       |
+| DELETE | `/uploads/:id`                     | 🔨     | Soft delete + storage cleanup job                                                                                                                    |
+| POST   | `/homework`                        | 🔨     | `{ uploadId \| text, language }` → conversation + first hint-first message                                                                           |
+| POST   | `/homework/:conversationId/action` | 🔨     | `{ action: HINT\|EXPLAIN\|TEACH_ME\|QUIZ\|SUMMARY }`                                                                                                 |
 
 ### 6.6 Quizzes & attempts
 
-| Method | Path                                  | Auth | Notes                                                                                                                                           |
-| ------ | ------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/quizzes/generate`                   | user | `{ source: { lessonId?, uploadId?, subjectId?, chapterId? }, types[], count, difficulty, language }` → 202 with `jobId` or sync if <6 questions |
-| GET    | `/quizzes?cursor`                     | user | Own + system quizzes                                                                                                                            |
-| GET    | `/quizzes/:id`                        | user | Questions **without** answers when an attempt is not submitted                                                                                  |
-| DELETE | `/quizzes/:id`                        | user | Owner only                                                                                                                                      |
-| POST   | `/quizzes/:id/attempts`               | user | Starts attempt; returns attempt id + question set                                                                                               |
-| GET    | `/attempts/:id`                       | user | Includes answers only if submitted                                                                                                              |
-| PUT    | `/attempts/:id/answers`               | user | Upsert a single answer (autosave)                                                                                                               |
-| POST   | `/attempts/:id/submit`                | user | Server-side grading; returns score, per-question correctness, explanations                                                                      |
-| GET    | `/attempts?cursor`                    | user | History                                                                                                                                         |
-| POST   | `/attempts/:id/abandon`               | user |                                                                                                                                                 |
-| GET    | `/practice/daily`                     | user | Today's adaptive set (creates if absent)                                                                                                        |
-| POST   | `/practice/daily/:attemptId/complete` | user | Feeds mastery + streak                                                                                                                          |
+| Method     | Path                          | Status | Notes                                                                                                  |
+| ---------- | ----------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| GET · POST | `/admin/quiz`                 | ✅     | Admin list/create                                                                                      |
+| POST       | `/quizzes/generate`           | 🔨     | `{ source, types[], count, difficulty, language }` → sync under 6 questions, otherwise `202` + `jobId` |
+| GET        | `/quizzes` · `/quizzes/:id`   | 🔨     | Own + system; questions **without** answers until submit                                               |
+| POST       | `/quizzes/:id/attempts`       | 🔨     | Start attempt; returns attempt id + question set                                                       |
+| PUT        | `/attempts/:id/answers`       | 🔨     | Single-answer autosave                                                                                 |
+| POST       | `/attempts/:id/submit`        | 🔨     | Server grading; score, per-question correctness, explanations                                          |
+| GET        | `/attempts` · `/attempts/:id` | 🔨     | History; answers only after submit                                                                     |
+| POST       | `/attempts/:id/abandon`       | 🔨     |                                                                                                        |
+| GET        | `/practice/daily`             | ⏭      | v1.1                                                                                                   |
 
 ### 6.7 Mastery & study plans
 
-| Method | Path                                | Auth | Notes                                                                              |
-| ------ | ----------------------------------- | ---- | ---------------------------------------------------------------------------------- |
-| GET    | `/mastery`                          | user | Full tree: subject → chapter → lesson scores                                       |
-| GET    | `/mastery/weaknesses?threshold=0.6` | user | Ranked weak topics with attempt counts                                             |
-| GET    | `/mastery/subjects/:id`             | user | Per-chapter breakdown                                                              |
-| POST   | `/mastery/recompute`                | user | Idempotent rebuild from `Answer` history (support/debug)                           |
-| POST   | `/study-plans/generate`             | user | `{ targetExam?, examDate?, subjects[], minutesPerDay }` → plan with reasoned items |
-| GET    | `/study-plans?status=`              | user |                                                                                    |
-| GET    | `/study-plans/:id`                  | user | Items with progress                                                                |
-| PATCH  | `/study-plans/:id`                  | user | Status only                                                                        |
-| POST   | `/study-plans/items/:id/complete`   | user |                                                                                    |
-| DELETE | `/study-plans/:id`                  | user |                                                                                    |
+| Method           | Path                                | Status | Notes                                    |
+| ---------------- | ----------------------------------- | ------ | ---------------------------------------- |
+| GET              | `/mastery`                          | 🔨     | Tree: subject → chapter → lesson         |
+| GET              | `/mastery/weaknesses?threshold=0.6` | 🔨     | Ranked, with attempt counts              |
+| GET              | `/mastery/subjects/:id`             | 🔨     | Per-chapter breakdown                    |
+| POST             | `/mastery/recompute`                | 🔨     | Idempotent rebuild from `Answer` history |
+| `/study-plans/*` | —                                   | ⏭      | v1.1; models and DTOs already exist      |
 
 ### 6.8 Health & meta
 
-| Method | Path            | Auth             | Notes                                             |
-| ------ | --------------- | ---------------- | ------------------------------------------------- |
-| GET    | `/health/live`  | public           | Process only                                      |
-| GET    | `/health/ready` | public           | DB + Redis check                                  |
-| GET    | `/meta/config`  | public           | Min app version, feature flags, maintenance mode  |
-| GET    | `/docs`         | public (staging) | Swagger UI; disabled in production or behind auth |
+`GET /health` (outside `/v1`) and `GET /v1` return `{ status, service, version, uptime, database, timestamp }`; Swagger at `/api`.
 
 ### 6.9 Admin
 
-| Method                | Path                                 | Role  | Notes                                                                             |
-| --------------------- | ------------------------------------ | ----- | --------------------------------------------------------------------------------- |
-| GET                   | `/admin/kyc?status=&cursor=`         | ADMIN | Queue with signed document URLs                                                   |
-| GET                   | `/admin/kyc/:id`                     | ADMIN | Decrypted detail + audit trail                                                    |
-| PATCH                 | `/admin/kyc/:id/status`              | ADMIN | Approve/reject + note; writes `AuditLog`                                          |
-| GET/POST/PATCH/DELETE | `/admin/subjects`                    | ADMIN | Now includes `grade`/`code`                                                       |
-| GET/POST/PATCH/DELETE | `/admin/chapters`                    | ADMIN | Reorder endpoint                                                                  |
-| GET/POST/PATCH/DELETE | `/admin/lessons`                     | ADMIN | Markdown content, `contentFormat`, assets, publish flag                           |
-| POST                  | `/admin/lessons/import`              | ADMIN | CSV/JSON bulk import with dry-run                                                 |
-| POST                  | `/admin/lessons/:id/publish`         | ADMIN | Invalidate curriculum cache                                                       |
-| GET                   | `/admin/content/sources`             | ADMIN | Ingested GMS bundles: title, pages, licence, checksum, status                     |
-| POST                  | `/admin/content/sources`             | ADMIN | Register a bundle (manifest + checksum); rejects duplicates                       |
-| POST                  | `/admin/content/imports`             | ADMIN | Start an import job: `{ sourceDocumentId, dryRun }` → `ContentImport`             |
-| GET                   | `/admin/content/imports/:id`         | ADMIN | Status + full report (created/updated/skipped, gaps, broken refs)                 |
-| POST                  | `/admin/content/imports/:id/publish` | ADMIN | Publish all `NEEDS_REVIEW` lessons that pass validation                           |
-| GET                   | `/admin/content/coverage?grade=`     | ADMIN | Per-subject/chapter completeness, empty lessons, asset counts, unpublished drafts |
-| PATCH                 | `/admin/content/sources/:id/license` | ADMIN | Set `SourceLicense` + note; required before publish                               |
-| GET                   | `/admin/users?query=`                | ADMIN | Search, role, status                                                              |
-| PATCH                 | `/admin/users/:id`                   | ADMIN | Role change (audited), disable                                                    |
-| GET                   | `/admin/usage`                       | ADMIN | Tokens, cost, top users, error rate                                               |
-| GET                   | `/admin/reports`                     | ADMIN | Content reports                                                                   |
-| GET                   | `/admin/audit-logs`                  | ADMIN | Filterable                                                                        |
-
-**Contract rules**
-
-- Every list endpoint uses cursor pagination (`limit` max 50) — no offset paging.
-- Every mutation returns the updated resource.
-- Every DTO is explicit; `whitelist: true` + `forbidNonWhitelisted: true` once the mobile client stops sending extras.
-- OpenAPI is generated in CI and committed as `openapi.json`; mobile types are generated from it.
+Existing: `/admin/subject`, `/admin/chapter`, `/admin/lesson` (CRUD, reorder, restore), `/admin/quiz` (list/create), `/admin/kyc` (queue, detail, status). To build: `/admin/reports` (triage), `/admin/coverage` (publish gaps), `/admin/users` (status, deletion requests), `/admin/usage` (cost and quota), `/admin/audit`. All require `@Roles("ADMIN")`; destructive actions write an audit row.
 
 ---
 
@@ -810,34 +516,14 @@ Admin CRUD is in §6.9.
 ```
 src/ai/
   ai.module.ts
-  llm/
-    llm.types.ts          // ChatMessage, LlmDelta, LlmResult, LlmProvider
-    llm.service.ts        // routing, retry, timeout, usage logging
-    providers/
-      openai-compatible.provider.ts
-      anthropic.provider.ts        // optional, same interface
-  prompts/
-    registry.ts           // id → { version, build(ctx) }
-    tutor.system.ts
-    teach-me.system.ts
-    homework.system.ts
-    quiz.generate.ts
-    quiz.grade.ts
-    study-plan.generate.ts
-    summary.ts
-  context/
-    context-builder.service.ts     // budgeted message assembly
-    curriculum-context.service.ts
-    mastery-context.service.ts
-    source-citation.service.ts     // lesson + page range + asset refs
-  content/
-    content-grounding.service.ts   // lesson body, chunk selection, citation building
-    math-normalizer.ts             // LaTeX preservation + sanitization
-  safety/
-    moderation.service.ts
-    redaction.service.ts
-  quota/
-    quota.service.ts
+  llm/        llm.types.ts, llm.service.ts, providers/{openai-compatible,anthropic}.provider.ts
+  prompts/    registry.ts, tutor.system.ts, teach-me.system.ts,
+              homework.system.ts, quiz.generate.ts, quiz.grade.ts, summary.ts
+  context/    context-builder.service.ts, curriculum-context.service.ts,
+              mastery-context.service.ts, source-citation.service.ts
+  content/    content-grounding.service.ts, math-normalizer.ts
+  safety/     moderation.service.ts, redaction.service.ts
+  quota/      quota.service.ts
 ```
 
 ### 7.2 Provider interface
@@ -852,7 +538,7 @@ export interface LlmOptions {
   model?: string;
   temperature?: number;
   maxOutputTokens?: number;
-  jsonSchema?: object; // structured output
+  jsonSchema?: object; // structured output for quiz generation
   signal?: AbortSignal;
 }
 
@@ -860,6 +546,7 @@ export interface LlmDelta {
   type: "text";
   text: string;
 }
+
 export interface LlmResult {
   text: string;
   model: string;
@@ -875,476 +562,346 @@ export interface LlmProvider {
 }
 ```
 
-`LlmService` responsibilities: model routing (small model for titles/classification, large model for tutoring), one retry on 429/5xx with jitter, hard timeout (30 s stream idle, 90 s total), write `UsageLog` on every call (success or failure), and never log prompt bodies at `info`.
+`LlmService` owns: model routing (small model for titles, classification and summaries; tutor model for teaching), one retry on 429/5xx with jitter, hard timeouts (30 s idle, 90 s total), a `UsageLog` write for **every** call including failures, and never logging prompt bodies at `info`.
 
 ### 7.3 Prompt policy
 
-| Concern          | Rule                                                                                                                                                                                                        |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language         | System prompt is bilingual-aware. `language=MY` → Burmese explanation with English technical terms in parentheses. `EN` → English only. `BILINGUAL` → Burmese explanation + English term glossary.          |
-| Curriculum scope | If `lessonId` is present, inject lesson content + chapter/subject names and instruct: "Teach only within this lesson's scope. If the question is outside it, say so and offer the nearest relevant lesson." |
-| Grade level      | Inject grade + learner level; vocabulary and sentence length adapt.                                                                                                                                         |
-| Socratic mode    | Teach Me prompt enforces: never state the final answer before the student has attempted twice; ask one question at a time; max 40 words per turn in `CHECK` step.                                           |
-| Homework         | Hint ladder: level 1 conceptual nudge → level 2 method → level 3 worked step → answer only on explicit "show answer".                                                                                       |
-| Safety           | Refuse self-harm, sexual content, violence instructions; redirect to a trusted adult for distress; no medical/legal advice; no PII requests.                                                                |
-| Grounding        | If curriculum content exists, cite the lesson name; if not, say the answer is general and not from the textbook.                                                                                            |
-| Persona          | Warm, concise, never condescending; no emojis in Teach Me (they distract), emojis allowed sparingly in chat.                                                                                                |
+| Concern          | Rule                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Language         | `MY` → Burmese explanation with English technical terms in parentheses. `EN` → English only. `BILINGUAL` → Burmese explanation plus an English term glossary.      |
+| Curriculum scope | With a `lessonId`, inject the lesson body and instruct: teach only within this lesson; if the question is outside it, say so and name the nearest relevant lesson. |
+| Level            | Inject grade and `learnerLevel`; adapt vocabulary and sentence length.                                                                                             |
+| Socratic         | In Teach Me, never state the final answer before two attempts; one question per turn; hard cap of 40 words in a check step.                                        |
+| Homework         | Hint ladder: conceptual nudge → method → worked step → answer only on explicit "show answer".                                                                      |
+| Safety           | Refuse self-harm, sexual content, violence instructions; redirect distress to a trusted adult; no medical/legal advice; never request personal data.               |
+| Grounding        | Cite the lesson (and page range) when content exists; state plainly when an answer is general rather than textbook-based. Never invent a citation.                 |
+| Persona          | Warm, concise, never condescending. No emoji in Teach Me.                                                                                                          |
 
-Prompts live in code, are versioned (`tutor.system.v3`), and every assistant `Message` stores `promptVersion` so quality regressions are traceable.
+Prompts live in code and are versioned (`tutor.system.v3`); every assistant `Message` stores `promptVersion` so a regression is traceable.
 
 ### 7.4 Context budget
 
-| Component                                     | Budget            |
-| --------------------------------------------- | ----------------- |
-| System prompt                                 | ~800 tokens       |
-| Curriculum excerpt (lesson content truncated) | ~2,500 tokens     |
-| Mastery summary                               | ~300 tokens       |
-| Last 8 turns                                  | ~1,500 tokens     |
-| Current user message + upload text            | ~1,500 tokens     |
-| **Total input cap**                           | **~6,600 tokens** |
+| Component                     | Budget            |
+| ----------------------------- | ----------------- |
+| System prompt                 | ~800 tokens       |
+| Curriculum excerpt            | ~2,500 tokens     |
+| Mastery summary               | ~300 tokens       |
+| Last 8 turns                  | ~1,500 tokens     |
+| Current message + upload text | ~1,500 tokens     |
+| **Input cap**                 | **~6,600 tokens** |
 
-If over budget: drop oldest turns → truncate lesson content at paragraph boundaries → summarize older turns into `Conversation.summary` (cheap model, once per 20 messages).
+Over budget: drop oldest turns → truncate lesson content at paragraph boundaries → summarise older turns into `Conversation.summary` (cheap model, once per 20 messages).
 
 ### 7.5 Streaming contract
 
 ```
-event: meta
-data: {"messageId":"...","conversationId":"...","model":"..."}
-
-event: delta
-data: {"text":"Photosynthesis is"}
-
-event: done
-data: {"messageId":"...","usage":{"prompt":1234,"completion":210},"finishReason":"stop"}
-
-event: error
-data: {"code":"QUOTA_EXCEEDED","message":"..."}
+event: meta   data: {"messageId":"…","conversationId":"…","model":"…"}
+event: delta  data: {"text":"Photosynthesis is"}
+event: done   data: {"messageId":"…","usage":{"prompt":1234,"completion":210},"finishReason":"stop"}
+event: error  data: {"code":"QUOTA_EXCEEDED","message":"…"}
 ```
 
-- Headers: `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`, `Connection: keep-alive`.
-- Send a `: ping` comment every 15 s.
-- Client abort → server aborts provider call, persists `Message.status=PARTIAL` with partial text.
-- Idempotency: `clientId` unique per conversation; a retry with the same `clientId` returns the stored message instead of re-billing.
-- Mobile must use the Expo SDK 58 streaming fetch API; **check the versioned docs before coding** (per `AGENTS.md`), and add a fallback to non-streaming `POST .../messages?stream=false` if the runtime lacks `ReadableStream`.
+Headers: `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`, `Connection: keep-alive`. A `: ping` comment every 15 s. Client abort → provider call aborted, message persisted with `status = PARTIAL`. Idempotency: a retry carrying the same `clientId` returns the stored message instead of re-billing.
+
+Mobile must use the Expo SDK 58 streaming fetch API — **check the versioned docs before coding** (per `AGENTS.md`) — with a non-streaming fallback (`?stream=false`) where `ReadableStream` is unavailable.
 
 ### 7.6 Quotas and cost control
 
-| Tier             | Limit (v1)                 |
-| ---------------- | -------------------------- |
-| Tutor messages   | 60/day, 400/week           |
-| Quiz generations | 10/day                     |
-| OCR pages        | 15/day                     |
-| Study plans      | 3/day                      |
-| Max input        | 8k tokens, max output 1.2k |
+| Tier               | Limit (MVP)      |
+| ------------------ | ---------------- |
+| Tutor messages     | 60/day, 400/week |
+| Quiz generations   | 10/day           |
+| OCR pages          | 15/day           |
+| Max input / output | 8k / 1.2k tokens |
 
-Implementation: Redis counter keyed `quota:{userId}:{action}:{yyyy-mm-dd}` with TTL to end of day (Asia/Yangon), reconciled to `UsageLog` nightly. On exceed: `429` with `{ code, resetAt }` and a friendly mobile message. Soft-launch users get higher limits via a `beta` flag.
+Redis counter `quota:{userId}:{action}:{yyyy-mm-dd}` with TTL to end of day (Asia/Yangon), reconciled nightly into `UsageLog`. On exceed: `429` with `{ code, resetAt }` and a human message in the app. Beta testers get higher limits via a flag.
 
-Cost target math (to validate in Phase 2): if a 10-turn session costs ~$0.004 with a mid-tier model on cached prompts, 20 sessions/month/student ≈ $0.08/student/month. That is the ceiling for any pricing decision.
+Cost target to validate in Phase 2: with prompt caching, a 10-turn session on a mid-tier model costs ≈$0.004, so 20 sessions/month/student ≈ $0.08 — the ceiling for any pricing decision.
 
 ### 7.7 OCR design
 
-| Option                             | Use                                 | Trade-off                                                       |
-| ---------------------------------- | ----------------------------------- | --------------------------------------------------------------- |
-| LLM vision (multimodal)            | Default for photos, especially math | Best at mixed Burmese/English and diagrams; higher cost; slower |
-| Google Cloud Vision / AWS Textract | Bulk text, printed pages            | Cheaper, worse at handwriting and equations                     |
-| On-device ML Kit                   | v1.1 offline fallback               | No server cost; quality risk                                    |
+| Option                  | Use                                  | Trade-off                                                    |
+| ----------------------- | ------------------------------------ | ------------------------------------------------------------ |
+| LLM vision              | Default for photos, especially maths | Best on mixed Burmese/English and diagrams; costlier, slower |
+| Cloud Vision / Textract | Bulk printed text                    | Cheaper, weaker on handwriting and equations                 |
+| On-device ML Kit        | v1.1 offline fallback                | No server cost; quality risk                                 |
 
-v1 flow: presign → upload → `complete` → BullMQ job → download from storage → resize/normalize → LLM vision with a "transcribe faithfully, preserve equations, mark illegible spans" prompt → store `extractedText` + confidence → `READY` or `FAILED`. Cap at 3 pages/image batches per upload for v1.
+Flow: presign → upload → `complete` → Redis/BullMQ job → download, resize, normalise → vision call with "transcribe faithfully, preserve equations, mark illegible spans" → store `extractedText` + confidence → `READY`/`FAILED`. One page per upload in MVP. Uncertain text is always returned to the student for confirmation before solving.
 
-### 7.8 Quiz generation & grading
+### 7.8 Quiz generation and grading
 
-- Generation uses JSON-schema structured output: `{ questions: [{ type, question, options?, answer, explanation, difficulty, bloom }] }`; validate with Zod; reject and retry once on schema failure.
-- Server assigns `order`, `points` (EASY 1, MEDIUM 2, HARD 3).
-- Grading:
-  - `MCQ` / `TRUE_FALSE`: exact match on normalized option id.
-  - `FILL_BLANK`: trim, lowercase, strip punctuation/diacritics, accept an array of allowed answers; Burmese Unicode normalization (NFC) before compare.
-  - `SHORT_ANSWER`: LLM rubric grading with the question, reference answer, and student answer → `{ correct, confidence, feedback }`; if `confidence < 0.7`, mark `needsReview` and do not penalize mastery.
-- Explanations are generated at quiz creation, not at submit time, so submission is fast and offline-friendly.
+- Generation uses JSON-schema structured output, validated with Zod; one retry, then fail visibly rather than storing an invalid quiz.
+- The server assigns `order` and `points` (EASY 1, MEDIUM 2, HARD 3). Explanations are generated at creation so submission stays fast and offline-tolerant.
+- Grading: `MCQ`/`TRUE_FALSE` exact match on the normalised option id; `FILL_BLANK` trims, lowercases, strips punctuation and applies NFC normalisation (required for Burmese), accepting an array of allowed answers; `SHORT_ANSWER` (v1.1) uses LLM rubric grading and marks `needsReview` below 0.7 confidence without penalising mastery.
+- Every generated question must carry a non-empty `answer` and `explanation`; ambiguous items are rejected at validation, not shown to students.
 
-### 7.9 Mastery algorithm (v1)
+### 7.9 Mastery algorithm
 
 ```
 On each graded answer:
-  lesson.key = (userId, LESSON, lessonId)
-  α = 0.35 for attempts 1-5, 0.2 afterwards
-  score = α * correct(0|1) + (1-α) * previousScore
+  key   = (userId, LESSON, lessonId)
+  α     = 0.35 for attempts 1–5, 0.20 afterwards
+  score = α * correct(0|1) + (1 − α) * previousScore
   attempts += 1
-  lastSeen = now; lastCorrectAt = correct ? now : unchanged
+  lastSeen = now
+  lastCorrectAt = correct ? now : lastCorrectAt
 
-Chapter score = Σ(lesson.score * lesson.attempts) / Σ(lesson.attempts)
-Subject score = Σ(chapter.score * chapter.attempts) / Σ(chapter.attempts)
+chapter.score = Σ(lesson.score × lesson.attempts) / Σ(lesson.attempts)
+subject.score = Σ(chapter.score × chapter.attempts) / Σ(chapter.attempts)
 ```
 
-- Confidence weighting: a topic with <3 attempts is shown as "not enough data", not 0%.
+- Under three attempts is shown as **"not enough data"**, never as 0%.
 - Weakness = `score < 0.6 AND attempts >= 3`.
-- Decay (post-v1): reduce score toward 0.5 if `lastSeen > 21 days`.
-- Difficulty adaptation: last 5 answers ≥4 correct → difficulty up; ≤2 correct → down. Store on `Quiz.difficulty` for the next generated quiz, not on the user globally.
-- **Never** let the LLM compute mastery. It explains and generates; deterministic code scores.
+- Labels map to the spec's vocabulary: **Learning** (< 0.4), **Developing** (0.4–0.7), **Confident** (> 0.7), always with a "this is an indicator, not a grade" note.
+- Recency decay and difficulty adaptation are v1.1. **The LLM never computes mastery** — it explains; code scores.
 
-### 7.10 Study plan generation
+### 7.10 Study plan generation (v1.1)
 
-1. Gather weaknesses (max 3), exam date, available minutes/day, subject preferences.
-2. Compute total minutes available; allocate proportionally to weakness severity.
-3. Ask the LLM only for **ordering and human-readable rationale** over a candidate set of lessons provided by code (never free-form lesson invention).
-4. Validate every returned `lessonId` exists and belongs to the student's grade; drop hallucinated ids.
-5. Persist `StudyPlan` + items with `dueDate`, `estimatedMinutes`, `reason`.
+Gather weaknesses (max 3), exam date, minutes/day and subject preferences → allocate minutes by weakness severity in code → ask the model only for **ordering and rationale** over a candidate lesson list supplied by code → drop any `lessonId` that does not exist or belongs to another grade → persist items with `dueDate`, `estimatedMinutes` and `reason`.
 
 ### 7.11 AI evaluation
 
-- **Golden set**: 120 items derived from the G12 corpus (real exercises) plus 20 hand-written Burmese items. Split by mode: chat 40, Teach Me 30, homework 20, quiz 20, Burmese 10.
-- Each item has expected concepts, forbidden content, a language requirement, and (for Maths/Physics/Chemistry) an expected equation or final value.
-- Nightly job runs the set against staging, scores with a rubric LLM judge plus deterministic checks (mentions required concept, retains LaTeX validity, no answer leak in hint mode, language match), and posts a report.
-- **Gate**: no prompt version ships if pass rate drops >3 points or any safety item fails.
-- Human review: 20 samples/week during beta, tagged by failure type.
-- **Licence gate**: eval fixtures may quote the corpus internally, but eval reports stored in the repo must use hashes/links, not verbatim textbook passages, until `D-CURRICULUM` is resolved in favour of redistribution.
+- **Golden set:** 120 items from the G12 corpus plus 20 hand-written Burmese items, split chat 40 / Teach Me 30 / homework 20 / quiz 20 / Burmese 10. Each carries expected concepts, forbidden content, a language requirement and, for maths/science, an expected value or equation.
+- The set is reviewed manually on each prompt version against a checklist (required concept present, LaTeX valid, no answer leak in hint mode, language match). **Gate:** no prompt version ships if the pass rate drops > 3 points or any safety item fails. No automated eval harness is built ([Appendix C](#appendix-c--working-agreements)).
+- Human review of 20 samples/week during beta. Eval reports in the repo use hashes, not verbatim textbook passages, until `D-CURRICULUM` permits redistribution.
 
-### 7.12 Curriculum grounding from the corpus
+### 7.12 Curriculum grounding
 
-The corpus changes grounding from "nice to have" to the main quality lever. v1 does **not** need a vector database.
+The corpus turns grounding from a nice-to-have into the main quality lever. **No vector database in MVP.**
 
-| Concern                    | v1 approach                                                                                                                                                                                                                                                                             |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scope                      | If `lessonId` is set, inject the full lesson body (target ≤4k tokens) + chapter/subject names + `pageStart/pageEnd`.                                                                                                                                                                    |
-| Cross-lesson questions     | Inject the current lesson, then the top 2 sibling lessons by heading similarity. Cap at 6k tokens.                                                                                                                                                                                      |
-| Very long lessons          | Chunk by heading into 400–800-token pieces with 15% overlap; select the chunks whose headings match the question, keep document order, and prefix each with its page range.                                                                                                             |
-| Citations                  | Every grounded answer returns `sources: [{ lessonId, title, pageStart, pageEnd }]`; the mobile bubble shows "Grade 12 Physics · p. 37".                                                                                                                                                 |
-| Math                       | Normalize delimiters to `$$…$$`, keep LaTeX intact, strip OCR artifacts, and instruct the model to answer in LaTeX when the source is mathematical. Validate that output LaTeX parses before persisting; if not, fall back to plain text.                                               |
-| Burmese                    | Preserve Unicode as-is (NFC), do not transliterate. Strip zero-width spaces left by OCR. Keep English technical terms in parentheses.                                                                                                                                                   |
-| Images                     | Do not send page images to the LLM by default (cost/latency). If a question references a figure, attach only the `LessonAsset` images for that lesson, capped at 2.                                                                                                                     |
-| Unpublished/absent content | If the lesson has no body (Physics/Chemistry gaps), the prompt must say "no textbook content is available for this lesson" and answer generally, with a visible disclaimer. Never fabricate a citation.                                                                                 |
-| Licence                    | If `SourceDocument.license = REFERENCE_ONLY`, the grounding service may use the text internally for retrieval/eval but must not return verbatim passages longer than a short quote, and must not expose the raw lesson body through the API. Enforce in the serialiser, not the prompt. |
+| Concern                | MVP approach                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope                  | With a `lessonId`, inject the full lesson body (≤4k tokens) plus chapter/subject names and page range                                                     |
+| Cross-lesson questions | Current lesson + the two closest sibling lessons by heading similarity; cap 6k tokens                                                                     |
+| Long lessons           | Chunk by heading into 400–800-token pieces with 15% overlap; select by heading match, keep document order, prefix page ranges                             |
+| Citations              | Every grounded answer returns `sources: [{ lessonId, title, pageStart, pageEnd }]`; the bubble shows "Grade 12 Physics · p. 37"                           |
+| Math                   | Normalise delimiters to `$$…$$`, preserve LaTeX, strip OCR artefacts, validate that output LaTeX parses before persisting, fall back to plain text if not |
+| Burmese                | Preserve Unicode as-is (NFC), never transliterate, strip OCR zero-width spaces, keep English terms in parentheses                                         |
+| Images                 | Page images are not sent to the model by default; attach at most two `LessonAsset` images when the question references a figure                           |
+| Missing content        | If a lesson has no body, the prompt must say no textbook content is available and answer generally with a visible disclaimer — never fabricate a citation |
+| Licence                | `REFERENCE_ONLY` sources may ground retrieval internally but must not be served verbatim beyond a short quote; enforced in the serialiser, not the prompt |
 
-**Retrieval upgrade (v1.1):** if cross-subject search or "ask anything" ships, add `pgvector`, embed `ContentChunk`, and switch to hybrid (BM25 + vector) retrieval. The schema already reserves the column.
+**Retrieval upgrade (v1.1):** if cross-subject search ships, add `pgvector`, embed `ContentChunk` and switch to hybrid BM25 + vector retrieval.
 
 ---
 
-## 8. Phase 0 — Foundations & blockers
+## 8. Phase 0 — Remaining foundations
 
-**Goal:** Make the existing system correct, secure, observable, and bootable, and give the AI something real to point at.
-**Duration:** 10 working days · **Depends on:** nothing · **Blocks:** everything
+**Goal:** make the existing system correct, secure, bootable and testable, so no feature is built on a bug.
+**Duration:** 5 days (MVP: 3) · **Depends on:** nothing · **Blocks:** everything
 
-### 8.1 Backend correctness
+**Status (2026-11-23):** 0.1's log gate has landed in the working tree; the production boot assertion is still missing. 0.4 is partly done through the rewritten backend `.env.example`, but there is no env schema and the file has typos. 0.2's throttle overrides are present but inert (D14). 0.7 and 0.8 remain open.
 
-| #    | Task                                                                                                                                                                                                                       | Owner  | Acceptance criteria                                                                                   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
-| 0.1  | Fix auth semantics: `AuthGuard` must throw `UnauthorizedException` (401) for missing/invalid/expired tokens, and only `ForbiddenException` (403) for authenticated-but-wrong-role. Add tests for both.                     | BE     | `GET /v1/auth/me` with no token → 401; with expired token → 401; viewer calling admin route → 403.    |
-| 0.2  | Remove class-level `@Public()` from `AuthController`; annotate only genuinely public handlers. Verify `/me` and `/logout-all` receive `user.sub`.                                                                          | BE     | Integration test: `/me` returns the caller; `/logout-all` revokes sessions; both 401 without a token. |
-| 0.3  | Apply `RolesGuard` globally after `AuthGuard`, make it throw `ForbiddenException`, and annotate all `/admin/*` controllers with `@Roles("ADMIN")`.                                                                         | BE     | A `STUDENT` token gets 403 on every admin route; `ADMIN` gets 200.                                    |
-| 0.4  | Fix `ProfileService` projection: return only `id, email, userName, name, avatarUrl, role, language, grade, createdAt` + joined `profile`. Add `PATCH /profile`.                                                            | BE     | Snapshot test asserts no `passwordHash`; update persists.                                             |
-| 0.5  | Lazy-create `Profile` on signup, Google login, and first `GET /profile` (upsert).                                                                                                                                          | BE     | New signup has exactly one `Profile` row; concurrent first reads do not 500.                          |
-| 0.6  | Fix KYC subject contract: `CreateStudentKycDto.preferredSubjectIds: string[]`; both create and update resolve by `id` and validate the subject exists and matches the user's grade (warn, don't block).                    | BE     | Create and update with the same payload produce the same relations; invalid id → 400.                 |
-| 0.7  | Add `CORS` allowlist (`APP_ORIGINS`), global prefix `/v1` (exclude `/health/*` and `/docs`), `helmet`, `compression`, 1 MB JSON body limit, trust proxy.                                                                   | BE     | Staging admin origin passes preflight; unknown origin blocked; mobile calls `/v1/*`.                  |
-| 0.8  | Split health into `/health/live` and `/health/ready` (DB + Redis); keep `/` as a redirect to docs or remove.                                                                                                               | BE     | k8s/Fly checks can distinguish liveness from dependency failure.                                      |
-| 0.9  | Make `EmailService` fail lazily (log a warning, throw only on send) and add a dev "console transport" when `RESEND_API_KEY` is unset.                                                                                      | BE     | Backend boots with no Resend key in `NODE_ENV=development`.                                           |
-| 0.10 | Make OTP logging structurally impossible in production: guard on `NODE_ENV === "development"` **and** an explicit `OTP_DEV_LOG=true`; add a startup assertion that refuses to boot in production if `OTP_DEV_LOG` is true. | BE     | Production boot with the flag set exits non-zero.                                                     |
-| 0.11 | Complete `.env.example` for backend and mobile; add a startup `env.schema.ts` (Zod) that validates all required variables and prints all missing ones at once.                                                             | BE/MOB | Fresh clone + copy `.env.example` boots; missing var produces a readable list, not a stack trace.     |
-| 0.12 | Fix the e2e test to assert health JSON; add an e2e harness that boots the app with a test database.                                                                                                                        | BE     | `pnpm test:e2e` passes locally and in CI.                                                             |
-| 0.13 | Commit the uncommitted work in `pyin-nyar-backend` in reviewable commits; initialize git in `pyin-nyar-admin`.                                                                                                             | OPS    | `git status` clean in all three; admin has an initial commit.                                         |
+| #   | Task                                                                                                                                                                                                                                                                                                                                       | Owner  | Est. | Acceptance criteria                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.1 | **D11 — OTP logging.** Log the code only when `NODE_ENV === "development"` **and** `OTP_DEV_LOG === "true"`; assert at startup that a production process refuses to boot with the flag on.                                                                                                                                                 | BE     | 0.5  | Production boot with `OTP_DEV_LOG=true` exits non-zero; no code appears in logs at `info` or above outside local dev.                |
+| 0.2 | **D14 — throttling.** Keep a strict window for `auth/otp/*`, relax read endpoints, and override the limit (or `@SkipThrottle()`) for the SSE message route. Enable trust proxy so limits key on the real client IP.                                                                                                                        | BE     | 1    | 60 chapter/lesson reads in a minute do not 429; OTP abuse still does; a streamed message is not cut by the throttler.                |
+| 0.3 | **D8 — transport.** CORS allowlist from `APP_ORIGINS` (mobile has no origin, admin does), response compression, `trust proxy`.                                                                                                                                                                                                             | BE     | 0.5  | Staging admin origin passes preflight; an unknown origin is refused; a scripted `curl` preflight check passes.                       |
+| 0.4 | **D9 — configuration.** Complete both `.env.example` files (`GOOGLE_*_CLIENT_ID`, `JWT_RESET_SECRET`, `JWT_RESET_TTL`, `KYC_ENCRYPTION_KEY`, `KYC_INDEX_KEY`, `EMERGENCY_*`, `APP_ORIGINS`, `AI_PROVIDER`, `AI_API_KEY`; mobile `EXPO_PUBLIC_API_URL`) and add a Zod env schema validated at boot that lists **all** missing keys at once. | BE/MOB | 0.5  | Fresh clone + copy `.env.example` + fill values boots; a missing key prints a readable list, not a stack trace.                      |
+| 0.5 | **D10 — email.** Initialise Resend lazily and fall back to a console transport when `RESEND_API_KEY` is unset outside production.                                                                                                                                                                                                          | BE     | 0.25 | API boots with no Resend key in development; sending logs the message; production without a key fails at boot.                       |
+| 0.6 | **D16 — mobile transport.** Extend `api()` to accept `FormData` (no JSON header, no body serialisation) and expose a `stream()` helper for SSE; keep JSON as the default.                                                                                                                                                                  | MOB    | 1    | A `FormData` POST uploads without a JSON content type; a streamed response yields incremental chunks; existing auth calls unchanged. |
+| 0.7 | **CI and repo setup.** A pipeline running lint → typecheck for the backend plus `tsc --noEmit` and `expo lint` for mobile. **No unit or e2e harness** — automated tests are out of scope by policy ([Appendix C](#appendix-c--working-agreements)). Initialise git in `pyin-nyar-admin`.                                                   | BE/OPS | 0.5  | CI fails on a deliberate type error and passes on a clean tree; `pyin-nyar-admin` has an initial commit.                             |
+| 0.8 | **Commit the working tree.** Land multer registration, the 1 MB body limit, the OTP dev-log gate and the `.env.example` rewrite as reviewable commits.                                                                                                                                                                                     | OPS    | 0.25 | `git status` clean in all three projects.                                                                                            |
 
-### 8.2 Curriculum read/write surface
-
-| #    | Task                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Owner      | Acceptance criteria                                                                                         |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------- |
-| 0.14 | Build `ChapterService` + admin CRUD (`/v1/admin/chapters`) and public reads (`/v1/subjects/:id/chapters`, `/v1/chapters/:id`).                                                                                                                                                                                                                                                                                                                                         | BE         | Create/reorder/soft-delete; public list respects `order` and `deletedAt`.                                   |
-| 0.15 | Build `LessonService` + admin CRUD and public reads (`/v1/chapters/:id/lessons`, `/v1/lessons/:id`). A `GET /v1/curriculum?grade=` full-tree route was considered and dropped — the client fetches per screen.                                                                                                                                                                                                                                                         | BE         | Lesson content returned only on detail; list is lightweight.                                                |
-| 0.16 | Add `grade`/`code` identity fix (migration m1) and enforce in DTOs.                                                                                                                                                                                                                                                                                                                                                                                                    | BE         | Duplicate `(grade, code)` → 409; null grade rejected.                                                       |
-| 0.17 | Idempotent curriculum seed (`prisma/seed/curriculum/`) reads the GMS markdown bundles directly (no JSON fixtures) and upserts Subject → Chapter → Lesson keyed on `(grade, code)`, `(subjectId, name)`, `(chapterId, name)`, leaving a body untouched when none was extracted. `prisma/seed/demo/` layers demo users, quizzes/attempts, mastery, study plans, uploads and usage logs on top. `pnpm db:seed:curriculum --dry-run` prints a per-subject coverage report. | BE/CONTENT | `pnpm db:seed` twice → same row counts; dry-run reports the Physics/Chemistry gaps; demo screens have data. |
-| 0.18 | Add `content/README.md` describing the source format (manifest, meta.json, page map, licence field) and the import workflow; move the §2.5 inventory into `content/QUALITY.md`.                                                                                                                                                                                                                                                                                        | CONTENT    | A reviewer can tell what is safe to publish without opening the markdown.                                   |
-
-### 8.3 Mobile unblockers
-
-| #    | Task                                                                                                             | Owner  | Acceptance criteria                                                                             |
-| ---- | ---------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------- |
-| 0.19 | Fix refresh flow: single-flight refresh on 401; queue concurrent requests; logout + redirect on refresh failure. | MOB    | Expired access token during three parallel requests triggers one refresh and all three succeed. |
-| 0.20 | Add `EXPO_PUBLIC_API_URL` and a typed `apiClient` with error normalization and a request-id header.              | MOB    | All requests go to `/v1`; network errors show a retryable message.                              |
-| 0.21 | Add OpenAPI type generation (`openapi-typescript`) and a `pnpm gen:api` script; wire into CI.                    | MOB/BE | Generated types compile; CI fails if `openapi.json` is stale.                                   |
-| 0.22 | Add Sentry to mobile and backend with release/environment tagging and PII scrubbing.                             | MOB/BE | A thrown test error appears in Sentry with the correct release.                                 |
-
-### 8.4 Corpus intake
-
-| #    | Task                                                                                                                                                                                                                         | Owner      | Acceptance criteria                                                                                          |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| 0.23 | Move `curriculum/*GMS` into `content/sources/g12/<subject>/` and add a `content/manifest.json` (subject, grade, files, sha256, page count, extraction method). Do not leave 14 MB of untracked source in the workspace root. | OPS        | `git status` shows only the moved manifest; checksums match. Use Git LFS if the image set grows past ~50 MB. |
-| 0.24 | Write `content/QUALITY.md`: the §2.5 inventory plus per-book gaps, broken refs, heading noise, and extraction method.                                                                                                        | CONTENT    | A reviewer can tell which lessons are safe to publish without opening the markdown.                          |
-| 0.25 | **⚠ Decision D-CURRICULUM:** obtain the licence position (verbatim redistribution, permission, or reference-only) and record it per book.                                                                                    | OPS        | `SourceDocument.license` can be filled for all five books; no ingestion runs before this is answered.        |
-| 0.26 | Add a link checker + markdown sanity script (`content:lint`) that fails on empty image refs, missing assets, unbalanced `$$`, and duplicate headings.                                                                        | BE/CONTENT | Current corpus produces a baseline report: 10 empty refs, 13 Physics chapters with no body, Chemistry gaps.  |
-
-### 8.5 Phase 0 exit criteria
-
-- All §2.4 defects are closed and covered by tests.
-- `curl` script proves: 401 → refresh → 200; admin route rejects student; profile has no hash; subject → chapter → lesson reads return the seeded Grade 12 tree.
-- CI (lint, typecheck, unit, e2e) is green on all three repos.
-- Backend and mobile `.env.example` are sufficient for a fresh clone.
-- Corpus is moved, checksummed, quality-documented, and has a licence answer.
+**Exit criteria:** every row of [§2.4](#24-defect-register) is either fixed or explicitly deferred with a reason; a scripted `curl` run proves 401 → refresh → 200, an admin route rejecting a student, and subject → chapter → lesson reads against seeded content; CI is green on both pipelines.
 
 ---
 
-## 9. Phase 1 — Curriculum ingestion & onboarding
+## 9. Phase 1 — Curriculum & onboarding
 
-**Goal:** Turn the five GMS bundles into a published Grade 12 curriculum (five subjects), and let a student onboard, browse it, and open a lesson with real content, equations, and images.
+**Goal:** turn the corpus into a **published** Grade 12 curriculum with provenance, assets and equations, and let a student onboard, browse it and read a lesson with real content.
+**Duration:** 10 days (MVP: 8) · **Depends on:** Phase 0 and the licence answer (`D-CURRICULUM`) · **Content work runs in parallel from week 1**
 
-**Duration:** 12 days · **Depends on:** Phase 0 (including the licence answer) · **Content may run in parallel from week 1**
+**Scope decision:** the corpus is Grade 12 only, five subjects. **Biology is absent** and deferred — the demo seed's placeholder Biology subject is _demo data_, not launch content. Onboarding offers Grade 12 only; other grades show "coming soon" rather than an empty selector.
 
-**Scope decision:** the corpus is **Grade 12 only** and contains **five subjects** — Myanmar, English, Mathematics, Physics, Chemistry. **Biology is not in the corpus** and is deferred. v1 onboarding therefore offers Grade 12 only; other grades show "coming soon". Do not silently ship an empty Grade 10/11 selector.
+| #    | Task                                                                                                                                                                                                                                  | Owner      | Est. | Acceptance criteria                                                                                                                                                                    |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.1  | **Licence gate.** m2 adds `SourceDocument`; the importer records `license`, `checksum`, `pageCount` and `importStatus` per bundle. Publishing refuses `REFERENCE_ONLY`; the student serialiser never emits a body from such a source. | BE/CONTENT | 1.5  | `SourceDocument.license` is set for all five books; a manual request check proves a `REFERENCE_ONLY` lesson body never reaches a student payload.                                      |
+| 1.2  | **`content:lint`.** Script fails on empty image refs, unbalanced `$$`, duplicate headings and lessons with no body; `--report` prints the baseline (10 empty refs, 13 Physics chapters, Chemistry gaps).                              | BE         | 1    | Run against the current corpus produces the documented baseline and exits non-zero; it becomes a CI check.                                                                             |
+| 1.3  | **Page mapping.** Derive `pageStart`/`pageEnd` per chapter and lesson from `meta.table_of_contents[].page_id` plus heading order; store on the row.                                                                                   | BE         | 1    | A sampled lesson's page range matches the PDF page in the source bundle; citations later reuse it unchanged.                                                                           |
+| 1.4  | **Math pipeline.** Normalise OCR artefacts, keep `$$…$$` intact, and render markdown + LaTeX in the mobile lesson view; validate the ~1,100 Maths blocks and ~71 Chemistry blocks.                                                    | BE/MOB     | 2    | Every `$$` block in the seeded Maths subject renders without raw delimiters; a screenshot set of 10 representative equations is reviewed.                                              |
+| 1.5  | **Assets.** Extract image references, upload ~330 files to object storage, create `LessonAsset` rows with alt text and page numbers, and replace the 10 broken refs with an explicit placeholder.                                     | BE/OPS     | 2    | No lesson body references a missing file; images load over the CDN on a 3G profile; broken refs are visibly placeholdered.                                                             |
+| 1.6  | **Publish state.** Add `publishedAt`; student routes return content only for published lessons (404 otherwise), admin routes see everything.                                                                                          | BE         | 0.5  | A draft lesson 404s for a student and 200s for an admin; `M4 lesson counts` are reported by `/subject/:id/coverage`.                                                                   |
+| 1.7  | **Curriculum reads.** `/subject` gains a grade filter, pagination and a 5-minute cache; `/subject/:id/coverage` ships; lesson detail adds `contentFormat`, `assets[]`, page range and breadcrumbs.                                    | BE         | 1    | The app can browse Grade 12 → subject → chapter → lesson with three requests per screen and no N+1 query.                                                                              |
+| 1.8  | **Onboarding.** `PATCH /profile`, `POST /onboarding` and the `onboardedAt` gate; grade, language, preferred subjects, exam target and daily goal set atomically.                                                                      | BE/MOB     | 2    | A new account is routed to onboarding until it completes; re-posting is idempotent; the profile round-trips every field.                                                               |
+| 1.9  | **UI string catalogue.** Extract onboarding and navigation copy into one Burmese/English catalogue with a device-language default and an explicit toggle.                                                                             | MOB        | 1    | Switching language changes navigation and onboarding labels without a restart; no raw keys render on any screen.                                                                       |
+| 1.10 | **Lesson completion.** `POST /lesson/:id/complete` upserts `LessonCompletion` idempotently and updates `DailyActivity`.                                                                                                               | BE         | 0.5  | Completing twice produces one row and one activity increment; the event is visible on the home screen.                                                                                 |
+| 1.11 | **Lesson reader.** Replace the mock lesson screens: content rendering, objectives, images, math, next/previous, completion, plus loading, empty, offline and error states.                                                            | MOB        | 2    | Reading a Maths lesson on a low-end Android device scrolls smoothly, renders equations and images, and marks completion; airplane mode shows a cached copy or a clear offline message. |
 
-### 9.1 Ingestion pipeline
-
-| #    | Task                                                                                                                                                                                                                                                         | Owner       | Acceptance criteria                                                                                                                                                   |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1.1  | Apply the licence outcome per source. If `REFERENCE_ONLY`, the publish step must rewrite bodies rather than copy them; if permission is granted, record the agreement and enable verbatim mode.                                                              | OPS/CONTENT | `SourceDocument.license` set for all five; publish endpoint refuses `REFERENCE_ONLY` sources.                                                                         |
-| 1.2  | Source normalizer: strip repeated page headers/footers, unwrap `<b>`/`<sub>` where safe, dedupe repeated `# UNIT n` headings, collapse OCR spacing artifacts, and NFC-normalize Burmese.                                                                     | BE          | Re-running the normalizer twice produces byte-identical output (idempotent).                                                                                          |
-| 1.3  | Build `import-gms` CLI: read manifest + `meta.json`, map page ids to headings, segment into `Chapter`/`Lesson`, preserve `$$` blocks, rewrite image refs to `LessonAsset` placeholders, and emit a `ContentImport` report.                                   | BE          | Dry-run on all five books completes < 60 s; report lists per-book chapters/lessons/assets/gaps.                                                                       |
-| 1.4  | Segmentation heuristics: chapter/unit detection, lesson title selection, noise filtering (`Example`, `Solution`, `Q 1 to Q 4`, repeated unit openers), and minimum-body checks.                                                                              | BE          | Maths yields 11 chapters; English yields 12 units + 4 reviews + 4 poems; Myanmar yields its section tree; **0 lessons with an empty body unless explicitly flagged**. |
-| 1.5  | Page mapping + citations: store `pageStart`/`pageEnd` per chapter and lesson from the TOC polygons where available, otherwise from nearest heading.                                                                                                          | BE          | Spot-check 20 lessons: page ranges match the printed book within ±1 page.                                                                                             |
-| 1.6  | Asset pipeline: upload ~330 images to R2, set stable keys (`g12/maths/p120/fig-3.jpg`), attach to lessons in document order, generate alt text (manual for figures, filename fallback otherwise), and replace the 10 broken refs with a visible placeholder. | BE/CONTENT  | 0 broken links in the link checker; every published lesson asset returns 200 via CDN.                                                                                 |
-| 1.7  | Physics completion plan: TOC produces 13 chapters and their lesson skeletons with **no bodies**. Author chapter summaries + learning outcomes first, full bodies second.                                                                                     | CONTENT     | Physics has 13 chapters, ≥50 lesson records, and every published lesson has ≥150 words of original body.                                                              |
-| 1.8  | Chemistry gap completion: ingest pp. 20–40, explicitly flag missing §1.1–1.4 and everything after §2.3, and author the missing sections.                                                                                                                     | CONTENT     | No lesson is published with a "missing section" flag; gap report is zero for launch chapters.                                                                         |
-| 1.9  | Publish workflow: `DRAFT → NEEDS_REVIEW → PUBLISHED`, with validation (non-empty body, licence, assets exist, math balanced) and cache invalidation.                                                                                                         | BE          | A lesson missing any check cannot be published; public API returns only `PUBLISHED`.                                                                                  |
-| 1.10 | Idempotent seed/import runner for local + staging, keyed on `(sourceDocumentId, pageStart, title)`.                                                                                                                                                          | BE          | Running import twice does not duplicate chapters/lessons/assets.                                                                                                      |
-| 1.11 | Corpus QA report: coverage per subject, empty lessons, assets, math count, missing pages, and a diff against the TOC. Available as CLI output in Phase 1; surfaced in the admin UI in Phase 8.                                                               | BE/CONTENT  | Report is generated in CI and archived per import.                                                                                                                    |
-
-### 9.2 Lesson rendering
-
-| #    | Task                                                                                                                                                                                                | Owner | Acceptance criteria                                                                         |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------- |
-| 1.12 | Mobile markdown renderer: headings, lists, tables, inline images, links, blockquotes, and code.                                                                                                     | MOB   | 20 sampled lessons from each subject render without layout breakage.                        |
-| 1.13 | LaTeX rendering: pick and verify a renderer for Expo SDK 58 (KaTeX in a WebView, or a native math view). Render inline and display math, including `aligned`, fractions, subscripts, and `\text{}`. | MOB   | 30 Maths and 15 Chemistry equations render correctly on iOS + Android; no raw `$$` visible. |
-| 1.14 | Image viewer: tap to zoom, caption, alt text, and graceful placeholder for missing assets.                                                                                                          | MOB   | Works offline for cached lessons; placeholder is distinguishable from a loading state.      |
-| 1.15 | Burmese typography: font fallback, line height, and justification for long Myanmar passages; verify on a 360 dp Android device.                                                                     | MOB   | No clipped glyphs, no overlapping tone marks, readable at default text size.                |
-| 1.16 | "Source" footer on each lesson: subject, chapter, page range, and licence attribution (or "original content" when rewritten).                                                                       | MOB   | Footer matches `SourceDocument` metadata.                                                   |
-
-### 9.3 Onboarding & personalization
-
-| #    | Task                                                                                                                                                   | Owner | Acceptance criteria                                                                                      |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | -------------------------------------------------------------------------------------------------------- |
-| 1.17 | `POST /v1/onboarding` atomic transaction: grade, language, preferred subject IDs, exam target, daily goal, `onboardedAt`.                              | BE    | Partial failure rolls back everything; calling twice is idempotent.                                      |
-| 1.18 | Mobile onboarding flow (4 steps): grade (Grade 12 only, with "more grades coming") → subjects (5 available, min 1) → language → goal/exam date → done. | MOB   | A new account is forced through onboarding before tabs; back/forward preserves state; accessible labels. |
-| 1.19 | Curriculum browser: subject grid → chapter list → lesson detail, with published-only filtering, progress check, and "Ask tutor about this lesson" CTA. | MOB   | Real ingested data; loading/empty/error states; deep link `app/lesson/[id]`.                             |
-| 1.20 | Cache curriculum + assets in React Query (`staleTime: 10m`) and persist the last viewed grade.                                                         | MOB   | Airplane mode after first load still shows the last curriculum tree and lesson text.                     |
-
-**Exit criteria:** a fresh install → onboarding (Grade 12) → choose Physics → see 13 chapters → open a published lesson with body text, an image, and (for Maths/Chemistry) rendered equations → tap "Ask tutor". The import report shows zero unpublished gaps in the launch chapters, and the licence field is set on all five sources.
+**Exit criteria:** the three MVP subjects are ingested, published and browsable with provenance, page ranges, images and equations; a `REFERENCE_ONLY` bundle cannot leak into a student payload; a new account onboards in Burmese or English and lands on a real lesson.
 
 ---
 
-## 10. Phase 2 — AI Tutor + Teach Me
+## 10. Phase 2 — Tutor & Teach Me
 
-**Goal:** The chat screen becomes a real, streaming, curriculum-scoped tutor, and Teach Me becomes a stateful learning loop.
-**Duration:** 15 days · **Depends on:** Phase 1, provider decision
+**Goal:** the core product experience — a streamed, lesson-grounded tutor and a guided Teach Me session, with quotas, feedback and safety.
+**Duration:** 15 days (MVP: 13 — `translate` cut) · **Depends on:** Phase 1 (grounding needs published content)
 
-### 10.1 Backend
+| #    | Task                                                                                                                                                                                                                   | Owner | Est. | Acceptance criteria                                                                                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1  | **Conversation module.** m1 migration, `src/conversation` service/controller/module registered in `AppModule`; CRUD with ownership checks, cursor pagination, soft delete, `language` inherited from the user (D15).   | BE    | 1.5  | A second user gets 404 for someone else's conversation; created conversations carry the user's language; list pages by cursor without duplicates.                            |
+| 2.2  | **AI module.** `ai.module`, `LlmProvider` interface, one provider adapter, model routing, retry with jitter, timeouts, and a `UsageLog` row for every call including failures.                                         | BE    | 2    | A simulated 429 retries once then fails cleanly; every call writes tokens, model, provider and latency; no prompt body is logged at `info`.                                  |
+| 2.3  | **Prompts and grounding.** Prompt registry with versions; tutor system prompt; context builder enforcing the §7.4 budget; curriculum grounding with `sources[]` and page ranges; `Conversation.summary` for old turns. | BE    | 2    | A lesson-scoped question cites the lesson and page range; an out-of-scope question says so and names the nearest lesson; a 30-turn conversation never exceeds the input cap. |
+| 2.4  | **Streaming endpoint.** `POST /conversations/:id/messages` as SSE with `meta`/`delta`/`done`/`error`, 15 s pings, abort handling, `status = PARTIAL` on disconnect and `clientId` idempotency.                         | BE    | 2    | Time-to-first-token is measured and logged; a dropped connection leaves a PARTIAL message and no duplicate billing; a repeated `clientId` returns the stored message.        |
+| 2.5  | **Quota and cost.** Redis counters with per-day TTL (fallback to `UsageLog` aggregates), 429 with `{ code, resetAt }`, and a cost report query.                                                                        | BE    | 1    | Exceeding the tutor limit returns 429 with a reset time and the app shows remaining usage before it hits zero; cost per active student-day is reportable.                    |
+| 2.6  | **Feedback and reports.** `POST /messages/:id/feedback`, `POST /messages/:id/report`, m6's `ContentReport`, and an admin triage list endpoint.                                                                         | BE    | 0.5  | A down-vote and a report are persisted with context ids; the same message can be reported once per user.                                                                     |
+| 2.7  | **Simplify.** Re-answer the last assistant turn at a lower level without losing context.                                                                                                                               | BE    | 0.5  | The rewritten answer is shorter and simpler in the target language and is stored as a new message with its own prompt version.                                               |
+| 2.8  | **Teach Me.** `TeachSession` state machine (Socratic and step-by-step), endpoints, recap, and at least one suggested next action at the end.                                                                           | BE    | 1.5  | A session never reveals the final answer before two attempts; abandoning resumes no state; completing returns a recap plus a next action.                                    |
+| 2.9  | **Safety.** Moderation on input and output, refusal policy, redaction of PII in logs, and a manual safety checklist.                                                                                                   | BE    | 1    | Every safety case in the fixed review set is refused or redirected; no PII appears in logs; a prompt-injection attempt cannot change the system policy.                      |
+| 2.10 | **Mobile tutor.** Chat screen with streaming, stop/retry, citations, feedback, report, simplify, plus the Teach Me flow and quota messaging.                                                                           | MOB   | 2.5  | A streamed answer renders incrementally on device; killing the app mid-stream resumes with the partial message; Teach Me completes on a real lesson.                         |
 
-| #    | Task                                                                                                                                                                          | Owner | Acceptance criteria                                                                                                        |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
-| 2.1  | **⚠ Decision D-LLM:** choose primary provider. Recommended: an OpenAI-compatible endpoint (OpenAI or Azure OpenAI) + a second adapter behind the same interface for failover. | BE    | Keys in secret manager; provider config is environment-driven.                                                             |
-| 2.2  | Implement `LlmProvider` + `LlmService` with retry, timeout, usage logging, and a `MockProvider` for tests.                                                                    | BE    | Unit tests cover 429 retry, timeout abort, and usage row creation.                                                         |
-| 2.3  | Prompt registry with versioned tutor and Teach Me prompts; `promptVersion` persisted per message.                                                                             | BE    | Changing a prompt requires a version bump (lint rule/test).                                                                |
-| 2.4  | Conversation CRUD + ownership checks (every query filtered by `userId`).                                                                                                      | BE    | User B cannot read/patch/delete User A's conversation (404, not 403).                                                      |
-| 2.5  | SSE message endpoint with `meta`/`delta`/`done`/`error`, heartbeat, abort handling, `clientId` idempotency.                                                                   | BE    | `curl -N` shows tokens; disconnect stores `PARTIAL`; duplicate `clientId` does not double-charge.                          |
-| 2.6  | Context builder: grade, language, lesson scope, mastery summary, last 8 turns, token budget.                                                                                  | BE    | Snapshot test of the assembled prompt for a fixed fixture.                                                                 |
-| 2.7  | Quota service + `429` payload with `resetAt`; Redis counters reconciled nightly.                                                                                              | BE    | 61st message in a day → 429; counter resets at midnight Asia/Yangon.                                                       |
-| 2.8  | Moderation + redaction: block disallowed categories, strip emails/phones from prompts.                                                                                        | BE    | Safety eval set passes; redaction unit tests.                                                                              |
-| 2.9  | Feedback + report endpoints.                                                                                                                                                  | BE    | Feedback persists; report creates `ContentReport`.                                                                         |
-| 2.10 | Teach Me state machine: `DIAGNOSE → EXPLAIN → CHECK → (HINT → RETRY)* → PRACTICE → SUMMARY`, persisted in `TeachSession.state`.                                               | BE    | Deterministic tests for correct, incorrect, hint escalation, and completion paths; answer never leaks before two attempts. |
-| 2.11 | `simplify` and `translate` endpoints (re-answer last assistant turn with a modified prompt).                                                                                  | BE    | Output changes register/language; original message retained.                                                               |
-
-### 10.2 Mobile
-
-| #    | Task                                                                                                                    | Owner | Acceptance criteria                                                                       |
-| ---- | ----------------------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------- |
-| 2.12 | Replace `cannedReply()` with the streaming client; token-by-token rendering, stop button, retry, and error states.      | MOB   | First token < 2.5 s on 4G; stop aborts server call; retry does not duplicate the message. |
-| 2.13 | Conversation list + new chat sheet (subject/lesson scope, language, mode).                                              | MOB   | Scope is visible in the header; changing it starts a new conversation.                    |
-| 2.14 | Message actions: simplify, example, translate, copy, report, thumbs.                                                    | MOB   | Actions call the real endpoints; optimistic UI rolls back on failure.                     |
-| 2.15 | Teach Me screen: step indicator, concept card, answer input (text + MCQ), hint reveal, "I'm stuck", completion summary. | MOB   | Full loop completes against staging; state survives app backgrounding.                    |
-| 2.16 | Persist drafts and last-read position; restore conversation on reopen.                                                  | MOB   | Kill the app mid-stream → reopen shows the partial message and a retry affordance.        |
-| 2.17 | Burmese/English toggle mid-conversation with confirmation.                                                              | MOB   | Toggle affects the next message only.                                                     |
-
-**Exit criteria:** a student opens a Grade 12 Physics lesson, asks a question, gets a streamed Burmese/English answer that references the lesson, taps "Teach me", answers two questions, receives a hint after a wrong answer, and finishes the loop. Tokens and cost appear in `UsageLog`.
+**Exit criteria:** a student can ask a question in Burmese inside a lesson, receive a streamed grounded answer with a citation, ask for a simpler explanation, complete a Teach Me session, and see their quota; cost per session is measured.
 
 ---
 
-## 11. Phase 3 — Upload, OCR, photo tutor
+## 11. Phase 3 — Upload, OCR, homework
 
-**Goal:** Photograph a homework page and get a hint-first walkthrough.
-**Duration:** 10 days · **Depends on:** Phase 2
+**Goal:** photograph an exercise, confirm the extracted text, and get a hint-first walkthrough.
+**Duration:** 10 days (MVP: 8 — no PDF, one page per upload) · **Depends on:** Phase 2 (the hint ladder reuses the tutor pipeline)
 
-| #    | Task                                                                                                     | Owner  | Acceptance criteria                                                                        |
-| ---- | -------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------ |
-| 3.1  | **⚠ Decision D-STORAGE:** S3 vs Cloudflare R2. Recommended: R2 (no egress fees) with S3-compatible API.  | OPS    | Bucket per environment; lifecycle rule deletes soft-deleted objects after 30 days.         |
-| 3.2  | Storage module + presign endpoint; validate MIME by magic bytes after upload, max 10 MB, image/PDF only. | BE     | Fake `.png` (actually a zip) rejected; oversized file rejected at presign.                 |
-| 3.3  | Upload lifecycle: `PENDING → UPLOADED → PROCESSING → READY/FAILED`, BullMQ job, retry ×3 with backoff.   | BE     | Kill the worker mid-job → job retries; status visible via polling.                         |
-| 3.4  | OCR via LLM vision with faithful-transcription prompt; store text + provider + error.                    | BE     | 20 handwritten/printed samples transcribed with acceptable quality; failures are explicit. |
-| 3.5  | `POST /v1/homework` creates a conversation with the extracted text and a hint-first first message.       | BE     | Conversation is linked to `uploadId`; first message contains no final answer.              |
-| 3.6  | Homework action endpoint: hint → explain → teach me → quiz → summary.                                    | BE     | Each action produces the expected artifact; hint escalation is monotonic.                  |
-| 3.7  | Mobile camera/gallery picker with crop, compress, upload progress, OCR processing state.                 | MOB    | Works on iOS and Android; denial of permission shows a settings deep link.                 |
-| 3.8  | Photo → action sheet UI matching the product sketch (Explain / Summarize / Quiz / Teach me / Ask me).    | MOB    | Every action works end to end; loading states are distinct from errors.                    |
-| 3.9  | EXIF strip, image orientation fix, and downscale before upload.                                          | MOB    | Uploaded images carry no GPS metadata.                                                     |
-| 3.10 | Image retention policy: originals deleted after 30 days, text retained.                                  | BE/OPS | Cleanup job verified in staging.                                                           |
+| #   | Task                                                                                                                                                          | Owner  | Est. | Acceptance criteria                                                                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.1 | **Storage and lifecycle.** m3; presign endpoint against the object store; `status` transitions; ownership checks; per-user quotas before the URL is issued.   | BE     | 2    | A presigned upload completes and flips to `READY`; a 12 MB or wrong-MIME file is refused before upload; another user cannot read the upload.             |
+| 3.2 | **Queue and worker.** Redis-backed job for OCR with retry, backoff and idempotency; the API stays responsive while processing.                                | BE     | 2    | A job is retried at most three times; a duplicate `complete` call does not run OCR twice; the endpoint returns `PROCESSING` immediately.                 |
+| 3.3 | **OCR.** Vision call that transcribes faithfully, preserves equations and marks illegible spans; confidence stored; Unicode NFC and zero-width-space cleanup. | BE     | 1    | A photographed printed Maths exercise returns usable LaTeX; a blurry photo surfaces a warning rather than a confident guess.                             |
+| 3.4 | **Homework mode.** `TUTOR_MODE = HOMEWORK` conversation, hint ladder, and the `HINT/EXPLAIN/TEACH_ME/QUIZ/SUMMARY` actions.                                   | BE     | 1.5  | The first reply never contains the final answer; each action advances one rung; "show answer" is available only on explicit request with an explanation. |
+| 3.5 | **Pasted text.** The same pipeline without an upload — satisfies the spec's text-based homework helper in MVP.                                                | BE     | 0.5  | Pasting a question produces the identical hint ladder with no storage dependency.                                                                        |
+| 3.6 | **Confirmation step.** Return extracted text for editing before solving, flag low confidence, and allow re-extraction once.                                   | BE/MOB | 0.5  | Uncertain text is always editable before the answer is generated; editing updates the conversation context.                                              |
+| 3.7 | **Mobile capture.** Camera and library picker, client-side compression, upload progress, retry, confirmation screen, hint ladder UI.                          | MOB    | 2.5  | A 4 MB photo is compressed before upload; a dropped connection retries without re-picking; progress is visible; a failed OCR is retryable.               |
+| 3.8 | **Retention.** Upload TTL, deletion on request and on account deletion, and the retention copy shown at capture time.                                         | BE     | 0.5  | Uploads older than the retention window are deleted by a job; deleting an account removes its objects as well as rows.                                   |
 
-**Exit criteria:** photo of a printed physics problem → extracted text visible → "Teach me" starts a Socratic loop → no answer revealed until two attempts.
+**Exit criteria:** a photo of a printed exercise in Burmese or English returns a confirmed transcription and a hint-first walkthrough, all PII-free, on a low-bandwidth connection, with uploads retained no longer than the stated window.
 
 ---
 
 ## 12. Phase 4 — Quizzes, attempts, grading
 
-**Goal:** Generate a quiz from a lesson or upload, take it, get graded and explained.
-**Duration:** 12 days · **Depends on:** Phase 3
+**Goal:** turn lessons into practice with server-side grading, explanations and attempt history.
+**Duration:** 12 days (MVP: 9 — MCQ / TRUE_FALSE / FILL_BLANK only) · **Depends on:** Phase 1 (content) and Phase 2 (LLM plumbing)
 
-| #    | Task                                                                                                      | Owner | Acceptance criteria                                                                 |
-| ---- | --------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------- |
-| 4.1  | Quiz generation service with structured output + Zod validation + one repair retry.                       | BE    | 50 generations: 100% valid schema, 0 duplicate questions, all scoped to the source. |
-| 4.2  | Question type support: MCQ, TRUE_FALSE, FILL_BLANK, SHORT_ANSWER; difficulty mix by request.              | BE    | Each type round-trips through generation, storage, and display.                     |
-| 4.3  | Attempt lifecycle: start, autosave answer (`PUT`), submit, abandon; one active attempt per quiz per user. | BE    | Concurrent submits are idempotent; submitting twice returns the same result.        |
-| 4.4  | Deterministic grading for MCQ/TF/fill (Unicode NFC normalization) and rubric grading for short answer.    | BE    | Golden grading set of 60 answers ≥95% agreement with human labels.                  |
-| 4.5  | Answer hiding: quiz payload omits `answer`/`explanation` until the attempt is submitted.                  | BE    | Contract test asserts fields absent before submit.                                  |
-| 4.6  | Result payload: score, per-question correctness, correct answer, explanation, time spent.                 | BE    | Mobile can render a full review screen from one request.                            |
-| 4.7  | Daily practice generator: 8 questions from weakest topics, adaptive difficulty.                           | BE    | Deterministic given a seeded mastery state; no repeats within 7 days.               |
-| 4.8  | Generation queue + job status for large quizzes.                                                          | BE    | 20-question generation returns 202 and completes < 60 s.                            |
-| 4.9  | Mobile quiz flow: generate sheet → question UI per type → progress → submit → result review.              | MOB   | All four types render and grade; back navigation warns before losing answers.       |
-| 4.10 | Practice tab wired to daily practice + streak counter from `DailyActivity`.                               | MOB   | No hardcoded arrays remain in `practice.tsx`.                                       |
-| 4.11 | Offline tolerance: answers stored locally and flushed on reconnect.                                       | MOB   | Submit after airplane mode succeeds once connectivity returns.                      |
+| #   | Task                                                                                                                                                  | Owner | Est. | Acceptance criteria                                                                                                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4.1 | **Quiz service.** m4; generate, list, detail (answers withheld), delete-own; system quizzes readable by all.                                          | BE    | 2    | A student cannot see `answer`/`explanation` before submitting; a system quiz is not deletable; generated quizzes carry provenance.                         |
+| 4.2 | **Generation.** Structured-output prompt, JSON-schema validation, one retry, rejection of ambiguous or answerless items, `order`/`points` assignment. | BE    | 1.5  | 20 generated quizzes across three subjects pass schema validation with zero answerless questions; an invalid response never reaches a student.             |
+| 4.3 | **Grading.** Deterministic per type; NFC normalisation and allowed-answer lists for fill-blank; no LLM in the scoring path for MVP types.             | BE    | 1.5  | Burmese fill-blank answers differing only by Unicode normalisation mark correct; wrong answers carry an explanation; grading is checked manually per type. |
+| 4.4 | **Attempts.** Start, autosave one answer, submit, abandon, score computation and `attempts` history.                                                  | BE    | 1.5  | Answers autosave without duplicating; submit is idempotent; score matches the graded answers; an abandoned attempt is excluded from mastery.               |
+| 4.5 | **Mistake review.** Attempt history with per-question correctness and the ability to retry only the missed questions.                                 | BE    | 1    | A retry set contains exactly the missed questions; history pages by cursor; results survive a re-login.                                                    |
+| 4.6 | **Mobile practice.** Topic/subject picker, quiz runner with autosave, results with explanations, history and mistake review.                          | MOB   | 2.5  | A 10-question quiz completes offline-tolerant (autosave resumes after a drop); results explain every wrong answer; history matches the server.             |
+| 4.7 | **Leak and ambiguity review.** Manual inspection that no answer keys leak pre-submit and that generated items are not duplicates within a quiz.       | BE    | 0.5  | A pre-submit payload contains no `answer`; duplicate-question rate in a 50-quiz sample is < 2%.                                                            |
+| 4.8 | **Analytics events.** Quiz started/completed, accuracy by subject and topic, time per question.                                                       | BE    | 0.5  | The funnel report answers "how many quizzes start and finish" without scanning free text.                                                                  |
 
-**Exit criteria:** generate a 10-question mixed quiz from a lesson, take it on a device, receive a graded result with explanations, and see the attempt in history.
+**Exit criteria:** a student generates a quiz from a lesson, answers MCQ/TF/fill-blank questions, gets server-graded feedback with explanations, reviews mistakes, and sees the attempt in history; no answer key is reachable before submit.
 
 ---
 
 ## 13. Phase 5 — Mastery, weakness, study plans
 
-**Goal:** Close the loop. Every attempt changes mastery; weaknesses produce a plan.
-**Duration:** 12 days · **Depends on:** Phase 4
+**Goal:** show what has been practised and what needs attention — in the spec's language, not a fake percentage.
+**Duration:** 9 days (MVP: 4 — no study plans) · **Depends on:** Phase 4 (answers are the evidence)
 
-| #    | Task                                                                                                 | Owner | Acceptance criteria                                                                                                  |
-| ---- | ---------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------- |
-| 5.1  | `MasteryService.recomputeForAnswer()` with EWMA, scope rollups, and `lastCorrectAt`.                 | BE    | Property test: monotonic improvement increases score; wrong answers decrease it; rollups equal weighted means.       |
-| 5.2  | Recompute triggered inside the submit transaction (or immediately after, idempotently).              | BE    | Duplicate submit does not double-count attempts.                                                                     |
-| 5.3  | `GET /mastery` tree + `GET /mastery/weaknesses` with confidence gating.                              | BE    | <3 attempts shows "not enough data"; weak list sorted by severity.                                                   |
-| 5.4  | `POST /mastery/recompute` rebuild from `Answer` history.                                             | BE    | Rebuild matches incremental state exactly for a fixture user.                                                        |
-| 5.5  | Study-plan generator with deterministic allocation + LLM ordering/rationale + lesson-id validation.  | BE    | 20 plans: 0 hallucinated lessons, all items belong to the student's grade, minutes sum to the requested budget ±10%. |
-| 5.6  | Study-plan CRUD + item completion; completing a plan item can deep-link to the lesson.               | BE    | Plan progress percentage is correct after partial completion.                                                        |
-| 5.7  | Mobile mastery visualization: subject → chapter → lesson, color-coded, with "needs practice" badges. | MOB   | Reflects real API data; empty state is honest ("take a quiz to see this").                                           |
-| 5.8  | Weakness screen with a "Build recovery plan" CTA.                                                    | MOB   | Generates and displays a plan in < 15 s.                                                                             |
-| 5.9  | Study plan screen: today's items, due dates, completion, reschedule.                                 | MOB   | Completing an item updates progress without a full refetch.                                                          |
-| 5.10 | Home screen "next best action" card driven by weakness + plan.                                       | MOB   | Card changes after mastery changes.                                                                                  |
+| #   | Task                                                                                                                                                             | Owner | Est. | Acceptance criteria                                                                                                                                  |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 5.1 | **Mastery updates.** m5; update lesson scores on graded answers using the §7.9 formula, then recompute chapter and subject aggregates.                           | BE    | 1.5  | A scripted answer sequence produces the documented scores; aggregates weight by attempts; fewer than three attempts shows "not enough data".         |
+| 5.2 | **Recompute.** Idempotent rebuild from `Answer` history for support and after migration.                                                                         | BE    | 0.5  | Running recompute twice produces identical scores; it matches the incremental path within a tolerance.                                               |
+| 5.3 | **Weaknesses and labels.** Ranked weak topics, `Learning / Developing / Confident` labels, and the "indicator, not a grade" copy.                                | BE    | 0.5  | The endpoint returns ranked topics with attempt counts; no percentage is presented as an exact measure.                                              |
+| 5.4 | **Mobile mastery.** Dashboard with the three labels, weak topics, and a "practise this" entry into a generated quiz.                                             | MOB   | 1.5  | A new user sees an honest empty state; after two quizzes the dashboard reflects the same values the API reports; the practice link generates a quiz. |
+| 5.5 | **Study plans (v1.1).** Generation with a code-owned candidate set, LLM ordering plus rationale, validation of every `lessonId`, and persistence with due dates. | BE    | 3    | A generated plan drops any unknown lesson id; items carry a reason and an estimate; missing a day does not reset the plan.                           |
+| 5.6 | **Mobile plans (v1.1).** Plan list, item completion, pause and edit.                                                                                             | MOB   | 2    | Completing an item updates progress; pausing keeps history; the plan never blocks the core loop.                                                     |
 
-**Exit criteria:** a student takes three quizzes, mastery moves visibly, the weakness list names the weak chapter, and a generated plan contains only valid lessons.
+**Exit criteria (MVP):** mastery moves after a quiz, weak topics are listed from repeated evidence, labels are explained in the UI, and tapping a weak topic leads to practice.
 
 ---
 
 ## 14. Phase 6 — Mobile integration
 
-**Goal:** Remove every hardcoded array and make the app feel like one product.
-**Duration:** 10 days · **Depends on:** Phases 1–5
+**Goal:** remove every last piece of hardcoded data and make the app feel finished on a cheap Android phone.
+**Duration:** 10 days (MVP: 8) · **Depends on:** Phases 1–5
 
-| #   | Task                                                                                                         | Owner | Acceptance criteria                                                             |
-| --- | ------------------------------------------------------------------------------------------------------------ | ----- | ------------------------------------------------------------------------------- |
-| 6.1 | Audit every screen for local constants; replace with API-backed hooks.                                       | MOB   | `grep` shows no module-level fake data in `src/app/` or `src/components/`.      |
-| 6.2 | Standardize query keys, invalidation, optimistic updates, and error boundaries per domain.                   | MOB   | Quiz submit invalidates mastery, progress, and home in one action.              |
-| 6.3 | Design system pass: loading skeletons, empty states, error states, offline banner, retry.                    | MOB   | Every screen has all five states implemented.                                   |
-| 6.4 | Navigation restructure: tabs = Home, Learn, Practice, Progress, Profile; tutor is a stack route.             | MOB   | No dead ends; deep links work for lesson, conversation, quiz result.            |
-| 6.5 | Profile screen: real stats, settings (language, grade, goals), logout-all, delete account.                   | MOB   | Delete account confirms and completes.                                          |
-| 6.6 | Accessibility pass: dynamic type, screen-reader labels, contrast, touch targets ≥44 pt.                      | MOB   | VoiceOver/TalkBack can complete onboarding and one quiz.                        |
-| 6.7 | Performance pass: list virtualization, image caching, bundle analysis, startup time.                         | MOB   | Cold start < 3 s on a mid-range Android; no JS thread stall > 100 ms in chat.   |
-| 6.8 | Analytics events with a documented taxonomy.                                                                 | MOB   | Funnel: install → onboarding → lesson → chat → quiz → plan is measurable.       |
-| 6.9 | App config: bundle ids, icons, splash, permission strings, iOS privacy manifest, Android data safety inputs. | MOB   | `expo-doctor` clean; `eas build --profile preview` succeeds for both platforms. |
+| #   | Task                                                                                                                                                                                                 | Owner | Est. | Acceptance criteria                                                                                                                |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 6.1 | **Real data everywhere.** Home, practice, tutor, teacher and profile screens read from the API; delete the mock arrays and dead "teacher chat" personas, or keep them clearly labelled as demo-only. | MOB   | 3    | No screen imports a hardcoded dataset; search and filters hit the API; the demo-only path is behind a flag.                        |
+| 6.2 | **Offline tolerance.** Persist React Query cache for curriculum reads and recently opened lessons; show staleness honestly.                                                                          | MOB   | 1    | Airplane mode shows the last opened lesson with a timestamp; a query refetches when connectivity returns.                          |
+| 6.3 | **States and errors.** Loading, empty, offline and error states with retry on every data screen; friendly copy in both languages.                                                                    | MOB   | 1    | Every screen has a designed empty and error state; a forced 500 shows retry instead of a blank view.                               |
+| 6.4 | **Performance and accessibility.** Virtualised lists, image sizing, Burmese line-height and mixed-script wrapping, a11y labels on all controls, minimum touch targets.                               | MOB   | 1.5  | Cold start on a low-end Android is measured and recorded; VoiceOver/TalkBack reads every control; Burmese never clips or overlaps. |
+| 6.5 | **Deep links and entry points.** Lesson and tutor deep links, plus the home "continue learning" entry.                                                                                               | MOB   | 0.5  | A lesson link opens the reader directly (authenticated) or routes through login and returns.                                       |
+| 6.6 | **Device matrix.** Test on at least one low-end Android, one mid-range Android and one iPhone, with Burmese text, mixed script and a 3G profile.                                                     | MOB   | 1    | A written matrix records device, OS, and result per flow; no blocker remains on any tested device.                                 |
+| 6.7 | **Release plumbing.** Crash reporting, analytics events, EAS build profiles, app icons and splash, versioning policy.                                                                                | MOB   | 1    | A TestFlight and Play internal build installs and reports a test crash with the correct release tag.                               |
+
+**Exit criteria:** the app runs the full loop on real data with no mock arrays, behaves predictably offline, and is installable through internal distribution in both stores.
 
 ---
 
-## 15. Phase 7 — Gamification & progress
+## 15. Phase 7 — Gamification
 
-**Goal:** Motivation that reflects real learning, not vanity counters.
-**Duration:** 6 days · **Depends on:** Phase 5
+**Goal:** reward consistency without turning learning into a slot machine. **Deferred in MVP.**
+**Duration:** 6 days · **Depends on:** Phase 5 (mastery) and Phase 6 (real data)
 
-| #   | Task                                                                                         | Owner | Acceptance criteria                                                         |
-| --- | -------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------------- |
-| 7.1 | `DailyActivity` upsert on lesson completion, quiz submit, and chat turn.                     | BE    | One row per user per Asia/Yangon date; idempotent.                          |
-| 7.2 | XP rules table (lesson 20, easy 5, medium 10, hard 20, streak bonus).                        | BE    | Deterministic function with unit tests; documented in `docs/xp.md`.         |
-| 7.3 | Streak calculation with grace (one missed day per week) and timezone correctness.            | BE    | DST-free Myanmar timezone tested; streak survives a 23:59 → 00:01 boundary. |
-| 7.4 | Achievement unlock evaluation after each event.                                              | BE    | Each achievement has a test that unlocks exactly once.                      |
-| 7.5 | `GET /progress/summary`, `/progress/daily`, `/achievements`.                                 | BE    | Weekly chart data matches `DailyActivity`.                                  |
-| 7.6 | Mobile progress screen: weekly minutes, questions, accuracy, mastery movement, achievements. | MOB   | Shows "Algebra 62% → 78%", not just a streak.                               |
-| 7.7 | Home daily-goal ring and streak chip from real data.                                         | MOB   | Completing a lesson advances the ring immediately.                          |
-| 7.8 | **Do not** add leaderboards, gems, or loot boxes in v1.                                      | —     | Product review confirms no pay-to-win mechanics.                            |
+| #   | Task                                                                                                                                         | Owner | Est. | Acceptance criteria                                                                                                      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| 7.1 | XP and streak rules: XP for completed practice and lessons, streak from `DailyActivity` in the user's timezone, no penalty for a missed day. | BE    | 2    | A day boundary in Asia/Yangon increments exactly once; a missed day does not reset progress history; XP is effort-based. |
+| 7.2 | Achievements: models, unlock evaluation, and a definition list endpoint.                                                                     | BE    | 1.5  | Replaying history unlocks the same badges idempotently; no paid currency, no leaderboard.                                |
+| 7.3 | Daily goal on the home screen, weekly summary, and badge display.                                                                            | MOB   | 2    | The goal ring reflects real activity; the weekly summary matches `DailyActivity`; badges show unlock dates.              |
+| 7.4 | Policy guards: no countdown pressure, no public ranking, no streak-loss shaming; copy review in both languages.                              | MOB   | 0.5  | `FEATURE-SPEC.md` §8 rules are enforced in UI copy and covered by a short design note.                                   |
+
+**Exit criteria:** streaks and XP come from recorded activity only, never from client claims; no public leaderboard exists.
 
 ---
 
 ## 16. Phase 8 — Admin application
 
-**Goal:** Operate the product without touching the database.
-**Duration:** 12 days · **Depends on:** Phase 1 (curriculum), Phase 9 parallel
+**Goal:** operate the product without touching SQL. **Deferred in MVP**, where content ships via the import CLI and KYC is optional.
+**Duration:** 12 days · **Depends on:** Phase 1 (content), Phase 2 (reports), Phase 4 (quiz ops)
 
-| #    | Task                                                                                                                                                                         | Owner | Acceptance criteria                                                                                                     |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
-| 8.1  | Scaffold: router, layout, auth guard, API client, React Query, error boundary, role check.                                                                                   | ADM   | Non-admin login is rejected; session refresh works.                                                                     |
-| 8.2  | KYC queue: filters, pagination, document viewer via short-lived signed URLs, approve/reject with note, audit log.                                                            | ADM   | Reviewer can process 20 applications without a page reload; every action is audited.                                    |
-| 8.3  | Curriculum authoring: subject/chapter/lesson CRUD, drag-reorder, markdown editor with live math preview, asset manager, publish/unpublish.                                   | ADM   | A non-developer can add a chapter and publish a lesson; equations render in the preview.                                |
-| 8.4  | Bulk import UI with dry-run report and error download.                                                                                                                       | ADM   | Import 100 rows, see per-row status.                                                                                    |
-| 8.4a | Content pipeline UI: source list with licence, page count, checksum; start import; import report (created/skipped/gaps/broken refs); coverage dashboard per subject/chapter. | ADM   | An operator can see that Physics has 13 empty chapters and that Chemistry is missing §1.1–1.4 without reading markdown. |
-| 8.4b | Licence controls: set `SourceLicense` per source with note and attachment; publish is blocked for `REFERENCE_ONLY`.                                                          | ADM   | Attempting to publish a reference-only lesson shows the reason and refuses.                                             |
-| 8.5  | User management: search, role change (audited), disable, KYC status.                                                                                                         | ADM   | Role change requires confirmation and writes `AuditLog`.                                                                |
-| 8.6  | AI ops: usage and cost charts, top consumers, error rate, prompt version distribution.                                                                                       | ADM   | Matches backend `UsageLog` aggregates.                                                                                  |
-| 8.7  | Content reports queue with message preview and action (dismiss / warn / disable).                                                                                            | ADM   | Report status transitions are audited.                                                                                  |
-| 8.8  | Deploy as static SPA with auth; no secrets in the bundle.                                                                                                                    | ADM   | CSP, `X-Frame-Options`, and HTTPS-only cookies/tokens.                                                                  |
+| #   | Task                                                                                                                     | Owner | Est. | Acceptance criteria                                                                                               |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ----- | ---- | ----------------------------------------------------------------------------------------------------------------- |
+| 8.1 | Scaffold: git repo, router, layout, API client with token refresh, ADMIN-only login, error boundaries.                   | ADM   | 2    | A non-admin login is refused in the UI and by the API; a 401 refreshes once then redirects to login.              |
+| 8.2 | KYC queue: list with filters, detail with decrypted fields, approve/reject with note, audit row per action.              | ADM   | 2    | Reviewing a record writes an audit entry with actor and reason; PII is never cached in `localStorage`.            |
+| 8.3 | Content admin: subject/chapter/lesson CRUD, reorder, soft delete/restore, publish toggle, asset upload.                  | ADM   | 2.5  | Publishing requires a non-empty body and at least one asset check pass; reordering persists.                      |
+| 8.4 | Coverage dashboard: per subject, published vs draft lessons, empty bodies, lint findings, provenance and licence status. | ADM   | 1.5  | The dashboard reproduces the `content:lint` report; a `REFERENCE_ONLY` source is visibly blocked from publishing. |
+| 8.5 | Report triage: open/triaged/resolved queue with the message context and a resolution note.                               | ADM   | 1    | A resolved report records the reviewer and note; the count matches the API.                                       |
+| 8.6 | Users and data requests: search, status, deletion requests, and a guarded hard-delete with confirmation.                 | ADM   | 1    | A deletion request is completable end to end and the audit trail is preserved.                                    |
+| 8.7 | Usage and cost dashboard: tokens, cost per action, quota consumption, error rates.                                       | ADM   | 1    | Cost per active student-day is visible without SQL; figures reconcile with `UsageLog`.                            |
+| 8.8 | Audit log viewer and role hardening.                                                                                     | ADM   | 1    | Every destructive admin action appears with actor, target, before/after and timestamp.                            |
+
+**Exit criteria:** content can be published, KYC reviewed, reports triaged and costs monitored entirely from the admin app, with every sensitive action audited.
 
 ---
 
 ## 17. Phase 9 — Hardening & compliance
 
-**Goal:** Make the system safe enough to put in front of minors and a public app store.
-**Duration:** 12 days · **Depends on:** Phases 2–8 · **Runs in parallel with Phase 8**
+**Goal:** make the service safe to operate for minors and defensible under review.
+**Duration:** 12 days (MVP: 6) · **Depends on:** Phases 1–6
 
-### 17.1 Security
+| #   | Task                                                                                                                                | Owner | Est. | Acceptance criteria                                                                                                       |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------- | ----- | ---- | ------------------------------------------------------------------------------------------------------------------------- |
+| 9.1 | Security review: dependency and secret scanning, authz matrix test for every route, rate-limit verification, header review.         | BE    | 1.5  | Every route has a documented auth level and a test proving it; no high/critical finding remains open.                     |
+| 9.2 | Privacy pack: policy, terms, AI disclosure, data map, retention schedule, and in-app explanations of what is stored and why.        | OPS   | 2    | Documents are published and linked in-app; the data map covers every table holding personal data.                         |
+| 9.3 | Account deletion end to end: soft delete, session revocation, object cleanup, and a completion report; KYC PII erased.              | BE    | 1.5  | A test account's rows and objects are gone within the stated window; deletion is idempotent and cancellable during grace. |
+| 9.4 | Reliability: automated backups, a rehearsed restore, migration safety (expand/contract), and an error budget with alert thresholds. | OPS   | 1.5  | A restore into staging succeeds within the target RTO; a deliberately failing migration is caught before deploy.          |
+| 9.5 | Load test: k6 against curriculum reads, quiz submit and SSE concurrency with the quota path active.                                 | BE    | 1.5  | p95 non-AI < 300 ms at 3x beta load; SSE drop rate < 2%; quota counters stay correct under concurrency.                   |
+| 9.6 | Minors policy: age gate decision implemented, guardian consent path documented, age-appropriate responses reviewed.                 | OPS   | 1    | `D-MINORS` is implemented as decided; under-13 behaviour matches policy; the policy is visible before account creation.   |
+| 9.7 | Runbooks and on-call: incident playbooks (provider outage, DB failover, cost spike, abuse), escalation, and a status page plan.     | OPS   | 1    | Each playbook has an owner and a first action; a tabletop exercise is recorded.                                           |
+| 9.8 | Pen test and ASVS L1 review (v1, not MVP).                                                                                          | OPS   | 2    | Findings are triaged with an owner; no high-severity issue ships.                                                         |
 
-| #    | Task                                                                                                                                 | Owner  | Acceptance criteria                                                            |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------ |
-| 9.1  | Secret management: all secrets in a managed store (Fly secrets / AWS SSM / Doppler); no `.env` in production images.                 | OPS    | Rotating a key requires no code change; audit trail of secret access.          |
-| 9.2  | Token hardening: 15 min access TTL, refresh reuse detection revokes the session family, device metadata stored, logout-all verified. | BE     | Reusing a rotated refresh token revokes all sessions for that user and alerts. |
-| 9.3  | Authorization matrix test: every route × every role, asserting expected 200/401/403/404.                                             | BE     | Table-driven test covers 100% of routes; CI fails on a new unlisted route.     |
-| 9.4  | Rate limiting: per-IP and per-user on auth, AI, upload, and quiz routes.                                                             | BE     | 429 with `Retry-After`; brute-force OTP test blocked after 5 attempts.         |
-| 9.5  | Input hardening: `forbidNonWhitelisted`, max lengths, SSRF-safe URL validation, no raw SQL.                                          | BE     | Fuzz test on DTOs produces 400, never 500.                                     |
-| 9.6  | Upload security: magic-byte validation, size/page caps, EXIF strip, optional ClamAV scan, private bucket + signed reads only.        | BE/OPS | Malicious file rejected; bucket is not public.                                 |
-| 9.7  | PII: encrypt KYC fields (already), encrypt `guardianPhone`, redact PII from logs and LLM prompts, add key-rotation runbook.          | BE     | Log scan finds no phone/email patterns; key rotation tested in staging.        |
-| 9.8  | Dependency and secret scanning in CI (Dependabot/Renovate, `pnpm audit`, gitleaks, CodeQL).                                          | OPS    | No high/critical open at launch.                                               |
-| 9.9  | Security headers, TLS/HSTS, CORS allowlist, CSP for admin, no `x-powered-by`.                                                        | OPS    | `securityheaders.com` grade A on admin; API passes header checks.              |
-| 9.10 | Pen-test or structured OWASP ASVS L1 review; triage and fix all high findings.                                                       | OPS    | Report attached to release record.                                             |
-
-### 17.2 Privacy & legal
-
-| #    | Task                                                                                                                                  | Owner   | Acceptance criteria                                                                                                     |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 9.11 | Privacy policy, terms of service, AI-content disclaimer, and cookie/tracking disclosure.                                              | OPS     | Published URLs in both stores and in-app.                                                                               |
-| 9.12 | **⚠ Decision D-MINORS:** define age policy (e.g. 13+ self-serve, under-13 requires guardian consent).                                 | OPS     | Policy implemented in signup and documented.                                                                            |
-| 9.13 | Data deletion: `DELETE /auth/account` soft-deletes, a job erases PII and uploads within 30 days, and a confirmation email is sent.    | BE      | Deletion test verifies DB rows and storage objects are gone.                                                            |
-| 9.14 | Data retention schedule: chats 12 months, uploads 30 days, usage logs 12 months, KYC per regulation.                                  | BE/OPS  | Cleanup jobs verified in staging.                                                                                       |
-| 9.15 | AI provider DPA confirms no training on user data; document data residency.                                                           | OPS     | Signed DPA on file.                                                                                                     |
-| 9.16 | Content licensing sign-off for all five G12 sources; confirm `SourceLicense` and attribution text matches what is shipped in the app. | CONTENT | Every `SourceDocument` has a licence record; published lessons from `REFERENCE_ONLY` sources are rewritten or withheld. |
-
-### 17.3 Reliability
-
-| #    | Task                                                                                                                                  | Owner | Acceptance criteria                                          |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------ |
-| 9.17 | Backups: daily automated + PITR; restore drill executed and timed.                                                                    | OPS   | Restore to a fresh DB in < 1 hour, documented.               |
-| 9.18 | Graceful degradation: AI provider down → cached/fallback message; Redis down → fail open on quota but log; DB down → readiness fails. | BE    | Chaos test: kill Redis, chat still answers (with warning).   |
-| 9.19 | Idempotency and retries for all mutations that cost money or write progress.                                                          | BE    | Duplicate requests produce one effect.                       |
-| 9.20 | Load test: 200 concurrent chat streams, 100 quiz submits/s, 50 uploads/min.                                                           | OPS   | Meets §3.1 performance gates; identify the first bottleneck. |
+**Exit criteria:** a deletion request is provably complete, backups restore, the app explains its data practices, and the service survives a provider outage without data loss.
 
 ---
 
 ## 18. Phase 10 — Staging, beta, launch
 
-**Goal:** Ship, learn, and stay shippable.
-**Duration:** 14 days · **Depends on:** Phases 8–9
+**Goal:** put the MVP in real students' hands and get it listed.
+**Duration:** 12 days (MVP: 8) · **Depends on:** Phases 0–9
 
-| #     | Task                                                                                             | Owner | Acceptance criteria                                                                                                           |
-| ----- | ------------------------------------------------------------------------------------------------ | ----- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 10.1  | Staging environment with production-like data volumes and synthetic users.                       | OPS   | One-command deploy; seeded test accounts for each role.                                                                       |
-| 10.2  | Release candidate freeze; full regression run (manual script + Maestro).                         | QA    | All P0/P1 cases pass; known issues documented.                                                                                |
-| 10.3  | TestFlight + Play internal testing with 10–20 users.                                             | OPS   | Crash-free ≥ 99%; no blocker bugs in 72 h.                                                                                    |
-| 10.4  | Closed beta with 50–150 Myanmar Grade 12 students (the only grade with published content).       | OPS   | Feedback triaged daily; ≥60% of beta users complete one learning loop; content-gap reports triaged against the import report. |
-| 10.5  | AI quality review on real beta conversations; fix top 5 failure modes; re-run evals.             | BE    | Eval pass rate ≥ 90%; no safety incidents.                                                                                    |
-| 10.6  | Cost review: cost per active student-day, cost per conversation, margin at target price.         | OPS   | Within §3.1 gate; quota tuned.                                                                                                |
-| 10.7  | Store submission: metadata, screenshots, preview video, privacy labels, age rating, support URL. | OPS   | Both stores approved or in review with no outstanding issues.                                                                 |
-| 10.8  | Staged rollout: 10% → 50% → 100% over 7 days, with crash/error gates.                            | OPS   | Rollback rehearsed; on-call runbook active.                                                                                   |
-| 10.9  | Launch comms: landing page, support inbox, status page, in-app changelog.                        | OPS   | Support response < 24 h.                                                                                                      |
-| 10.10 | Post-launch week: daily metrics review, hotfix window, prompt tuning.                            | ALL   | No P0 for 7 days; retention and funnel baseline recorded.                                                                     |
+| #    | Task                                                                                                                                        | Owner | Est. | Acceptance criteria                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| 10.1 | Staging environment: managed Postgres, Redis, object storage, secrets, seeded published content, and a smoke script covering the core loop. | OPS   | 2    | One command runs the smoke script green against staging; staging never contains production PII.                          |
+| 10.2 | Beta cohort: 20–50 Grade 12 students, TestFlight and Play internal, a feedback channel, and a weekly review of reports.                     | OPS   | 2    | Two weeks of beta with crash-free sessions ≥ 99.5%; feedback is triaged into fixes or the roadmap.                       |
+| 10.3 | Store submission: screenshots, descriptions, privacy labels, age rating, AI disclosure, and data-safety forms.                              | OPS   | 2    | Both submissions are accepted without a policy rejection; the listing matches the app's actual data behaviour.           |
+| 10.4 | Rollout: staged percentages, dashboards watch, and one rehearsed rollback of the API and the app.                                           | OPS   | 1    | A rollback takes under 15 minutes and is recorded; the first staged cohort shows no regression in error or cost metrics. |
+| 10.5 | Launch operations: support inbox, known-issues page, content-gap messaging for Physics/Chemistry, and a cost watch.                         | OPS   | 1    | The known-issues page covers every incomplete subject; support answers are drafted in Burmese and English.               |
+| 10.6 | Post-launch review at +2 and +4 weeks: funnel, retention, accuracy, mastery movement, cost, and the top three quality complaints.           | OPS   | 2    | A written review sets the v1.1 priority list from data, not intuition.                                                   |
+
+**Exit criteria:** MVP exit criteria from §3.3 are all true, and the operating mode (alerts, runbooks, cost watch, feedback loop) is in place.
 
 ---
 
@@ -1352,113 +909,85 @@ The corpus changes grounding from "nice to have" to the main quality lever. v1 d
 
 ### 19.1 Threat model (top items)
 
-| Threat                                                                    | Mitigation                                                                                                                                                                  |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Broken object-level authorization (IDOR) on conversations/uploads/quizzes | Every query scoped by `userId`; tests assert 404 for other users' resources                                                                                                 |
-| Token theft / replay                                                      | Short access TTL, rotating refresh with reuse detection, SecureStore, logout-all                                                                                            |
-| Prompt injection via uploaded homework or user text                       | Treat retrieved content as data, delimit it, never let it change system rules; output moderation                                                                            |
-| PII leakage to LLM provider                                               | Redaction before send, DPA, no training, minimal retention                                                                                                                  |
-| Malicious uploads                                                         | Magic-byte checks, private bucket, size caps, scanning, signed short-lived URLs                                                                                             |
-| OTP abuse / enumeration                                                   | Per-email + per-IP throttle, generic responses, attempt caps                                                                                                                |
-| Admin takeover                                                            | Role check, strict CORS, IP allowlist (staging), audit log, 2FA post-v1                                                                                                     |
-| Cost abuse                                                                | Per-user quotas, per-IP throttles, anomaly alert on token spikes                                                                                                            |
-| Minor safety                                                              | Age policy, content policy, report button, no public profiles, no DMs                                                                                                       |
-| Copyright exposure from serving textbook text                             | `SourceLicense` enforced at publish and at serialisation; `REFERENCE_ONLY` sources never return verbatim body; attribution and page citations; legal sign-off before launch |
+| Threat                                                         | Mitigation                                                                                                                                                                                      |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account takeover via OTP abuse                                 | OTP cooldown, per-hour cap, attempt cap, generic responses that do not confirm account existence. D11's log gate is in the working tree; the production boot assertion must land before launch. |
+| Cross-tenant data access                                       | Every query scoped by `userId` from the token; authz matrix tests per route; no `userId` accepted from clients.                                                                                 |
+| Prompt injection to exfiltrate prompts or other users' content | System prompt is not echoed; context contains only the caller's data; safety suite includes injection attempts.                                                                                 |
+| Cost abuse                                                     | Quotas per action, per-account and per-IP throttling, anomaly alert on cost per active user.                                                                                                    |
+| PII exposure (KYC, minors)                                     | Column-level encryption with HMAC blind index, no PII in logs, no PII in client payloads, narrow admin access with audit.                                                                       |
+| Uploaded content abuse                                         | Type and size validation, signed URLs, retention limits, and a report path.                                                                                                                     |
+| Dependency compromise                                          | Lockfile, automated audit, pinned versions, and no postinstall scripts beyond known packages.                                                                                                   |
 
 ### 19.2 Data classification
 
-| Class         | Examples                             | Handling                                                      |
-| ------------- | ------------------------------------ | ------------------------------------------------------------- |
-| Secret        | JWT secrets, KYC keys, provider keys | Secret manager, rotation, never logged                        |
-| Sensitive PII | KYC doc number, guardian phone, DOB  | AES-256-GCM at rest, HMAC blind index, admin-only, audited    |
-| Personal      | email, name, chat content, uploads   | Encrypted at rest (DB/object store), access-scoped, deletable |
-| Operational   | usage logs, metrics                  | Pseudonymized user id, 12-month retention                     |
+| Class              | Examples                                               | Handling                                                                          |
+| ------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| Secret             | Password hashes, tokens, API keys                      | Hashed or in a secret manager; never logged or returned                           |
+| Personal sensitive | KYC document number, date of birth, guardian phone     | Encrypted at rest, blind index for lookups, retention policy, deletion on request |
+| Personal           | Email, name, username, avatar, grade, learning history | Access-controlled, removable, not shared                                          |
+| Content            | Uploaded photos, extracted text, conversations         | User-owned, retention-limited, never used for public training without consent     |
+| Operational        | Usage logs, costs, latency                             | Retained for product and billing analysis, aggregated where possible              |
 
 ### 19.3 Compliance checklist
 
-- [ ] Privacy policy and ToS published and linked in-app and in stores
-- [ ] Age gate / guardian consent per D-MINORS decision
-- [ ] Account deletion + data export path
-- [ ] AI disclosure ("answers are generated and may be wrong")
-- [ ] Provider DPA and no-training confirmation
-- [ ] Curriculum licensing records for all five G12 sources, with attribution/“original content” notice visible in-app
-- [ ] No `REFERENCE_ONLY` source is served verbatim (verified by a serialisation test)
-- [ ] Store privacy labels / data safety forms accurate
-- [ ] Incident response runbook + breach notification process
+- [ ] Privacy policy and terms published in Burmese and English, linked in-app.
+- [ ] AI disclosure: explanations, quizzes and plans are labelled as AI-generated.
+- [ ] Academic-integrity stance: hints before answers in homework mode; direct answers only on explicit request.
+- [ ] Account deletion path works end to end and is reachable without support.
+- [ ] Guardian-consent and age policy implemented per `D-MINORS`.
+- [ ] Content licence recorded per source; `REFERENCE_ONLY` bodies not served.
+- [ ] Retention windows defined and enforced for uploads, conversations and logs.
+- [ ] Incident response and breach-notification procedure documented.
+- [ ] Local legal review completed for the Myanmar market before public launch.
 
 ---
 
 ## 20. Post-v1 roadmap
 
-Ordered by expected impact per unit of effort, to be re-ranked with beta data.
+The order below is driven by the core loop, not by novelty. Each item names the phase that produced the foundation it needs.
 
-| Release | Feature                                           | Notes                                                                                                                               |
-| ------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| v1.1    | Grade 10 and Grade 11 content                     | Same importer; needs source bundles that do not exist yet. Grade 11 first (adjacent cohort).                                        |
-| v1.1    | Biology ingestion                                 | Absent from the current corpus; requires a Grade 12 Biology bundle and a chapter/lesson mapping before it can be offered.           |
-| v1.1    | Physics and Chemistry completion                  | Replace TOC-only Physics and partial Chemistry with full bodies (author or re-extract) before marketing those subjects as complete. |
-| v1.1    | Push notifications (streak, plan due, KYC result) | Requires `expo-notifications` + device token table                                                                                  |
-| v1.1    | Mock exams + timed tests                          | Reuses quiz engine; adds `ExamTemplate` and a timer                                                                                 |
-| v1.2    | PDF ingestion and "study this document"           | Extends upload/OCR; chunking + retrieval                                                                                            |
-| v1.2    | Flashcards, summaries, mind maps                  | Generated artifacts from lesson/upload; new `GeneratedArtifact` model                                                               |
-| v1.3    | Voice tutor (STT → tutor → TTS)                   | Highest-cost, highest-delight; needs streaming audio and latency work                                                               |
-| v1.3    | Dedicated English tutor mode                      | Conversation practice, grammar correction, pronunciation scoring                                                                    |
-| v1.4    | Parent dashboard                                  | `ParentStudentLink`, read-only weekly digest, no chat access                                                                        |
-| v1.5    | Teacher/classroom (B2B)                           | Classrooms, assignments, class analytics, AI-assisted grading                                                                       |
-| v2.0    | Offline lesson packs, web app, payments           | Only after retention proves willingness to pay                                                                                      |
+| Release  | Contents                                                                                                                                | Why then                                                                 |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **v1.1** | Short-answer and matching question types, daily practice, study plans, translate, mastery decay, difficulty adaptation, progress charts | Extends practice and personalisation once grading and mastery are proven |
+| **v1.2** | PDF and notes upload, document-grounded Q&A, flashcards, saved notes, offline lesson packs, `pgvector` retrieval                        | Needs the upload pipeline and a retrieval budget                         |
+| **v1.3** | Voice: speech-to-text questions, read-aloud, English pronunciation practice, oral quizzes                                               | Requires accuracy work on Burmese speech                                 |
+| **v1.4** | Parent view: study time, subject progress, usage and subscription controls, conversation privacy by default                             | Requires stable progress data and consent flows                          |
+| **v1.5** | Teacher and classroom tools: groups, assigned quizzes, class results, struggle topics, exports                                          | Requires consent, access control and reporting                           |
+| **v2**   | Grades 10–11, Biology, school plans, broader curriculum library, exam simulation                                                        | Depends on licences and content operations                               |
 
-**Explicitly deferred:** leaderboards, social feed, gamified currency, avatar marketplace, AI friend/companion features.
+Explicitly not planned: public leaderboards, paid currency, manipulative streak pressure, and "do your homework for you" flows.
 
 ---
 
-## 21. Testing & AI evaluation
+## 21. Quality assurance (no automated tests)
 
-### 21.1 Test pyramid
+### 21.1 Policy
 
-| Layer            | Tool                                          | Scope                                                          | Gate                                  |
-| ---------------- | --------------------------------------------- | -------------------------------------------------------------- | ------------------------------------- |
-| Unit             | Vitest                                        | Services, algorithms (mastery, XP, grading, prompt builder)    | ≥70% lines on domain services         |
-| Integration      | Vitest + Testcontainers Postgres/Redis        | Repositories, transactions, auth flows, quota                  | All green                             |
-| E2E API          | Supertest                                     | Every v1 endpoint happy path + auth failures                   | 100% endpoint coverage                |
-| Contract         | OpenAPI snapshot + generated client typecheck | No breaking change without version bump                        | Fails on drift                        |
-| Mobile unit      | Jest + React Native Testing Library           | Hooks, reducers, formatting, error mapping                     | Key hooks covered                     |
-| Mobile E2E       | Maestro                                       | Onboarding, lesson → chat, quiz → result, upload → homework    | Runs on iOS + Android in CI (nightly) |
-| Load             | k6                                            | Chat SSE, quiz submit, upload                                  | §3.1 gates                            |
-| AI eval          | Custom runner + LLM judge                     | 120-item golden set                                            | ≥90%, 0 safety failures               |
-| Content pipeline | Vitest + fixture bundles                      | Normalizer, segmenter, math preservation, asset/link integrity | 100% of importer fixtures pass        |
+**This project does not write automated tests.** There is no unit, integration or e2e suite, no Vitest/Jest harness and no eval runner. The suite that existed was deleted on 2026-12-01, and the rule in [Appendix C](#appendix-c--working-agreements) forbids adding one back without an explicit decision to reverse this policy.
 
-### 21.2 Test data
+### 21.2 What replaces tests
 
-- Deterministic factories for `User`, `Subject`, `Chapter`, `Lesson`, `Quiz`, `Attempt`.
-- A `seed:test` script creates: 1 admin, 2 students (Grade 12), a 5-subject Grade 12 tree with one chapter and one published lesson per subject, 1 completed quiz, 1 weak topic.
-- Content tests use small **fixtures**, not the real corpus: a 3-page synthetic GMS bundle covering a Burmese lesson, a Maths lesson with balanced `$$` blocks, and a lesson with a broken image ref. The full corpus is only imported in staging/CI content jobs.
-- Every test isolates its data (transaction rollback or schema-per-worker).
+| Layer   | How it is verified now                                                                                   |
+| ------- | -------------------------------------------------------------------------------------------------------- |
+| API     | Scripted `curl` runs against staging (auth 401 → refresh → 200, role checks, subject → chapter → lesson) |
+| Content | `content:lint` (a linter, not a test) plus manual spot-checks of page mappings, equations and assets     |
+| AI      | Manual review of a fixed question set per prompt version ([§7.11](#711-ai-evaluation))                   |
+| Mobile  | Manual device matrix on low-end Android and iPhone                                                       |
+| Admin   | Manual walkthrough of each screen against the API                                                        |
 
-### 21.3 Content pipeline tests
+### 21.3 Compensating controls
 
-The corpus is imperfect, so the importer is tested at the seams rather than against "golden" full books.
+Because regressions are caught by humans, these are mandatory in place of a test gate: typecheck (`tsc --noEmit`) and lint in CI, a scripted smoke checklist before each staging deploy, backward-compatible migrations only, and a rehearsed rollback per phase.
 
-| Test                  | Fixture                                                                      | Asserts                                                                                                       |
-| --------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Burmese round-trip    | Myanmar lesson excerpt                                                       | NFC-normalized, no zero-width spaces, tone marks intact, no mojibake after DB round-trip                      |
-| Heading normalization | English `# UNIT 1` repeated, Maths `#### Example 1.`, Chemistry `Q 1 to Q 4` | Exactly one unit/chapter per real unit; `Example`/`Solution`/exercise groups never become lessons             |
-| Math preservation     | Maths excerpt with `aligned`, `\text{}`, `<sub>`, display and inline math    | Equation count in = count out; delimiters balanced; KaTeX parses every block in CI                            |
-| Page mapping          | TOC `page_id` + heading order                                                | `pageStart ≤ pageEnd`; no page beyond `SourceDocument.pageCount`; no negative ranges                          |
-| Asset integrity       | Lesson with missing, empty, and valid image refs                             | Missing/empty refs → placeholder + report entry, never a dead URL; valid assets get stable keys and checksums |
-| Idempotent import     | Same bundle imported twice                                                   | Zero duplicate chapters/lessons/assets; second run reports 0 created                                          |
-| Licence enforcement   | Source with `license = REFERENCE_ONLY`                                       | Publish refused; public API never returns verbatim body                                                       |
-| Gap detection         | Physics TOC-only, Chemistry partial                                          | Report lists 13 Physics chapters with no body and Chemistry's missing §1.1–1.4 / post-§2.3                    |
-| Link checker          | Real corpus                                                                  | Baseline: 10 empty refs (9 Chemistry, 1 Maths), 0 missing files                                               |
+### 21.4 Definition of done (any feature)
 
-### 21.4 Definition of done for any feature
-
-1. Endpoint documented in Swagger with request/response examples.
-2. Unit + integration + e2e tests.
-3. Mobile screen with loading/empty/error/offline states.
-4. Analytics event (if user-facing).
-5. Sentry breadcrumb and structured log on failure paths.
-6. Feature flag if the change is risky or user-visible.
-7. Runbook note if it introduces a new failure mode.
+1. Acceptance criterion demonstrably true in staging.
+2. The scripted smoke checklist path for the change has been run and recorded.
+3. No PII in logs or payloads; authz checked by hand.
+4. Loading, empty, error and offline states handled where a screen is involved.
+5. Prompt changes carry a version bump and a manual eval review.
+6. Docs updated: route table in `README.md`, and the traceability table in Appendix E.
 
 ---
 
@@ -1466,44 +995,25 @@ The corpus is imperfect, so the importer is tested at the seams rather than agai
 
 ### 22.1 Signals
 
-| Signal                                         | Tool                                      | Retention                   |
-| ---------------------------------------------- | ----------------------------------------- | --------------------------- |
-| Errors + stack traces (backend, mobile, admin) | Sentry                                    | 90 days                     |
-| Structured logs                                | pino → Better Stack / Datadog / Loki      | 30 days hot, 12 months cold |
-| Traces                                         | OpenTelemetry → Grafana Tempo / Honeycomb | 7 days                      |
-| Metrics                                        | Prometheus/Grafana or provider metrics    | 13 months                   |
-| Product analytics                              | PostHog (self-host or cloud)              | 12 months                   |
-| Uptime                                         | Better Stack / UptimeRobot                | —                           |
+Structured pino logs with request id, user id (never email), route, status, duration, and for AI calls: provider, model, prompt version, tokens, cost, finish reason. Metrics per route (latency, error rate), per AI action (tokens, cost, moderation refusals), and per funnel step (onboarding, lesson open, tutor message, quiz start, quiz submit).
 
 ### 22.2 Required spans and metrics
 
-- Spans: HTTP request, DB query (slow only), Redis, LLM call (model, tokens, latency, TTFT), OCR job, queue wait, content import (per book: chapters/lessons/assets created, gaps, duration).
-- Metrics: request rate/errors/duration by route; p50/p95/p99; SSE active connections; TTFT; tokens in/out; cost/day; quota hits; queue depth; DB connections; cache hit rate; published lessons per subject; broken asset links; lessons with unbalanced math.
-- Business metrics: DAU/WAU, onboarding completion, lessons opened, chats per user, quizzes completed, mastery delta, plan completion, D1/D7/D30 retention.
+| Span                        | Attributes                                                                                   |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `http.request`              | route, status, duration, user tier                                                           |
+| `ai.complete` / `ai.stream` | provider, model, prompt version, input/output tokens, cost, retry count, time-to-first-token |
+| `ocr.job`                   | upload id, provider, page count, confidence, duration                                        |
+| `quiz.grade`                | quiz id, question count, reject count                                                        |
+| `mastery.update`            | scope, attempts, delta                                                                       |
 
-### 22.3 Alerts (page vs. ticket)
+### 22.3 Alerts
 
-| Alert                       | Threshold                              | Action                    |
-| --------------------------- | -------------------------------------- | ------------------------- |
-| API 5xx rate                | >2% for 5 min                          | Page                      |
-| p95 latency                 | >1 s for 10 min                        | Page                      |
-| LLM error rate              | >5% for 10 min                         | Page                      |
-| LLM TTFT p95                | >8 s for 10 min                        | Ticket → page if persists |
-| Queue depth                 | >500 for 15 min                        | Ticket                    |
-| DB connections              | >80% of max                            | Page                      |
-| Readiness failing           | 2 consecutive checks                   | Page                      |
-| Cost/day                    | >120% of 7-day average                 | Ticket                    |
-| Crash-free sessions         | <99% over 1 h                          | Page                      |
-| OTP failure spike           | >20% for 10 min                        | Ticket                    |
-| Content import failed       | Any non-dry-run import ends `FAILED`   | Ticket                    |
-| Broken lesson assets        | >0 over 24 h                           | Ticket                    |
-| Published lesson regression | Published count drops >5% day-over-day | Page                      |
+**Page:** API 5xx > 2% for 5 min; cost per active student-day > $0.02 over 24 h; provider error rate > 10% for 10 min; queue depth > 500 or job age > 10 min; DB connection saturation. **Ticket:** eval pass-rate drop > 3 points; OCR failure rate > 15%; report backlog > 20; migration drift between environments.
 
 ### 22.4 Logging rules
 
-- One JSON line per request: `requestId`, `method`, `path` (no query PII), `status`, `durationMs`, `userId` (hashed), `ip` (hashed), `userAgent`.
-- Never log: tokens, OTP codes (except the dev-only path), passwords, KYC fields, full prompts, full LLM responses. Log `conversationId`, token counts, and a truncated hash instead.
-- Client-side: Sentry breadcrumbs for navigation and API failures; no chat content in breadcrumbs.
+Never log OTP codes outside explicit local opt-in, participant emails, KYC fields, upload contents or full prompt bodies at `info`. Log decisions (code, resetAt, prompt version) and never free-form personal content. Redact at the logger, not at each call site.
 
 ---
 
@@ -1511,49 +1021,31 @@ The corpus is imperfect, so the importer is tested at the seams rather than agai
 
 ### 23.1 Environments
 
-| Env          | Purpose              | Data                                     | Access              |
-| ------------ | -------------------- | ---------------------------------------- | ------------------- |
-| `local`      | Development          | Docker Postgres + Redis, seeded fixtures | Developer           |
-| `staging`    | Pre-production, beta | Anonymized/synthetic + beta accounts     | Team + beta testers |
-| `production` | Public               | Real                                     | Ops + on-call       |
+| Environment | Purpose                               | Data                                                           |
+| ----------- | ------------------------------------- | -------------------------------------------------------------- |
+| Local       | Development                           | Seeded demo data, stubbed or real provider with a small budget |
+| Staging     | Pre-release verification, beta builds | Published sample content, no production PII                    |
+| Production  | Students                              | Real data, backups, quota enforcement, cost alerts             |
 
-Separate databases, buckets, and provider keys per environment. No production data in staging without anonymization.
+### 23.2 Recommended stack (⚠ `D-HOSTING`, `D-STORAGE`)
 
-### 23.2 Recommended stack (⚠ Decision D-HOSTING)
-
-| Concern        | Recommended                                 | Alternatives                                    |
-| -------------- | ------------------------------------------- | ----------------------------------------------- |
-| API compute    | Fly.io (multi-region near Singapore)        | Render, Railway, AWS ECS Fargate, GCP Cloud Run |
-| Postgres       | Neon or Supabase (managed, PITR, branching) | RDS, Cloud SQL                                  |
-| Redis          | Upstash (serverless, per-request pricing)   | ElastiCache, Redis Cloud                        |
-| Object storage | Cloudflare R2                               | S3, GCS                                         |
-| Admin hosting  | Cloudflare Pages / Vercel                   | S3 + CloudFront                                 |
-| Secrets        | Fly secrets / AWS SSM / Doppler             | 1Password CLI                                   |
-| DNS/CDN        | Cloudflare                                  | Route 53                                        |
-
-**Why not Kubernetes:** one small API and one worker do not justify the operational load. Use a PaaS with managed Postgres; revisit at >10k DAU.
+| Concern        | Recommendation                                                 | Note                                     |
+| -------------- | -------------------------------------------------------------- | ---------------------------------------- |
+| API            | Fly.io or Render, single region closest to Myanmar (Singapore) | Latency matters more than multi-region   |
+| Database       | Managed Postgres (Neon or Fly Postgres) with PITR              | Point-in-time recovery is non-negotiable |
+| Redis          | Upstash or Fly Redis                                           | Quotas and the OCR queue                 |
+| Object storage | Cloudflare R2                                                  | Cheap egress for ~330 images             |
+| Secrets        | Platform secret manager, no `.env` in images                   | Rotate keys on incident                  |
+| Error tracking | Sentry (API + mobile)                                          | PII scrubbing on                         |
+| Analytics      | PostHog Cloud                                                  | Funnel and retention                     |
 
 ### 23.3 Deployment topology
 
-```
-mobile ──► Cloudflare ──► API (2+ instances, stateless)
-                              ├── Postgres (primary + PITR)
-                              ├── Redis (queues, quota, cache)
-                              ├── R2 (uploads)
-                              └── LLM/OCR providers
-         worker (1–2 instances) ── BullMQ consumers (OCR, quiz, plan, cleanup)
-```
+Stateless API containers behind the platform load balancer; one worker process for OCR/queue jobs (separate from the API so a slow job never blocks requests); all state in Postgres, Redis and object storage. Migrations run as a release command before the new version receives traffic.
 
-- SSE and long requests: disable proxy buffering, set idle timeout > 120 s, cap concurrent streams per instance.
-- Workers scale independently; jobs are idempotent and retried with backoff.
-- Migrations run as a release command **before** new instances take traffic, using expand/contract.
+### 23.4 Backups and DR
 
-### 23.4 Backups & DR
-
-- Postgres: daily snapshot + PITR (7–30 days depending on provider).
-- Object storage: versioning on; lifecycle cleanup only for soft-deleted.
-- Restore drill quarterly; record RTO/RPO (target RTO 1 h, RPO 15 min).
-- Runbooks in `docs/runbooks/`: deploy, rollback, DB restore, provider outage, security incident, account deletion.
+Daily automated backup plus PITR; monthly restore drill into staging; RPO 15 minutes, RTO 2 hours for the MVP stage. Object storage is treated as reproducible from the source corpus plus user uploads, which are retention-limited by design.
 
 ---
 
@@ -1561,139 +1053,100 @@ mobile ──► Cloudflare ──► API (2+ instances, stateless)
 
 ### 24.1 Repository strategy
 
-Keep three repos (they have independent release cadences), but add:
-
-- A root `README.md` linking all three and this plan.
-- Shared GitHub Actions templates copied per repo (or a `.github` repo with reusable workflows).
-- `openapi.json` published from backend and consumed by mobile/admin.
-- A single `docs/` folder at the root for runbooks, ADRs, eval reports, and release notes.
-- A `content/` folder at the root for source bundles, the manifest, `QUALITY.md`, and the importer fixtures.
-
-**Corpus storage:** the five bundles are ~14 MB today. Keep the markdown, `_meta.json`, and manifest in git (or Git LFS), and push page images to object storage as part of the import so the repo does not grow with duplicate assets. Never edit a bundle in place — add a new extraction version and re-import.
-
-**⚠ Decision D-MONOREPO:** revisit a monorepo (pnpm workspace + Turborepo) only if cross-repo changes become weekly. Today they are not.
+Stay with three repositories for now (`D-MONOREPO`), but introduce a shared OpenAPI artifact generated by the backend and consumed by mobile and admin type generation. Revisit a monorepo at ~10k DAU or when cross-repo changes become weekly.
 
 ### 24.2 Backend pipeline
 
-```
-PR:    install → lint → typecheck → unit → integration (PG+Redis services)
-       → e2e → openapi diff → content:lint → content:import --dry-run → build → docker build → trivy scan
-main:  ... + push image → deploy staging → migrate → smoke → notify
-tag:   ... + deploy production (manual approval) → migrate → smoke → rollback on fail
-```
-
-- `content:lint` runs the link checker, math-balance check, and duplicate-heading check against `content/sources/`; it fails on new empty refs or unbalanced `$$`.
-- `content:import --dry-run` runs the importer against fixtures (not the full corpus) to catch segmentation regressions.
-
-- Node version pinned; pnpm cache; `--frozen-lockfile`.
-- Migration step is a separate job with a lock; it fails the deploy if migrations are pending and destructive.
-- Smoke test: `/health/ready`, login with a synthetic user, one chat message with `MockProvider` disabled but a cheap model, one quiz fetch.
-- Image is distroless/non-root; healthcheck defined.
+`pnpm lint` → `tsc --noEmit` → `prisma migrate diff` check → build image → deploy to staging on `main`, production on tag. There is no automated test stage — tests are out of scope ([Appendix C](#appendix-c--working-agreements)). Migrations that drop columns require a labelled release.
 
 ### 24.3 Mobile pipeline
 
-```
-PR:    lint → tsc --noEmit → expo-doctor → jest
-main:  EAS Update to `preview` channel (runtimeVersion-gated)
-tag:   EAS Build (production) → EAS Submit → staged rollout
-```
-
-- `runtimeVersion` policy: `appVersion` (simple) or fingerprint (safer for native changes). Choose **fingerprint** if native deps change often.
-- OTA updates only for JS-safe changes; any native/config change requires a store build.
-- Store metadata and screenshots versioned in `store/` (fastlane-style) or EAS Metadata.
-- Build numbers auto-increment (already configured in `eas.json`).
+`expo lint` → `tsc --noEmit` → EAS build (development, preview, production profiles) → internal distribution on preview, store submission on production tags. `runtimeVersion` policy per `D-RUNTIME`; OTA updates only for JS-only changes that pass the same checks.
 
 ### 24.4 Admin pipeline
 
-```
-PR:    lint → typecheck → build → preview deploy (per-PR URL)
-main:  build → deploy production → smoke (login, KYC list)
-```
+`eslint` → `tsc -b` → `vite build` → static deploy behind the same API origin allowlist. No admin deploy without a green backend contract test.
 
-### 24.5 Versioning & branching
+### 24.5 Versioning and branching
 
-- Trunk-based: short-lived branches, squash merge, conventional commits.
-- Backend API: `/v1`; additive changes only within v1; breaking changes require `/v2` and a deprecation window.
-- Mobile: semver marketing version + monotonically increasing build number.
-- Database: migration names timestamped; never edited after merge.
-- Changelog generated from commits; release notes curated.
+Trunk-based: short-lived branches, squash merges, `main` always deployable to staging. Semantic tags for releases; the mobile app version is bumped per store submission and recorded in the release notes with the API commit it expects.
 
 ### 24.6 Rollback
 
-| Layer         | Mechanism                                                   | Time       |
-| ------------- | ----------------------------------------------------------- | ---------- |
-| Backend       | Redeploy previous image; migrations are backward-compatible | < 5 min    |
-| Mobile JS     | EAS Update rollback to previous update                      | < 15 min   |
-| Mobile native | Halt rollout in stores; ship fix build                      | hours–days |
-| Admin         | Redeploy previous static build                              | < 5 min    |
-| Data          | Forward-fix migration; restore only as last resort          | hours      |
-
-**Rule:** every release that touches the DB must be rollback-safe for at least one version (expand/contract).
+Every deploy is reversible: keep the previous image, run backward-compatible migrations only, and rehearse one rollback per phase exit. A rollback that needs a data fix is a design failure and is recorded as an incident.
 
 ---
 
 ## 25. Timeline & milestones
 
-Assumes **solo, full-time, 5 days/week**, start **2026-11-02**. Content work (ingestion QA + Physics/Chemistry authoring) runs in parallel from week 1; it is the only part of the schedule that can slip without blocking engineering.
+Solo, full-time, 5 days/week, starting **2026-11-16**. Content work (licence, gap authoring, QA) runs in parallel from week 1 and is the only track that can slip without blocking engineering.
 
-| Week  | Dates           | Phase       | Milestone                                                                                |
-| ----- | --------------- | ----------- | ---------------------------------------------------------------------------------------- |
-| 1–2   | Nov 2 – Nov 13  | Phase 0     | Blockers fixed, CI green, corpus moved + licence recorded, curriculum read/write shipped |
-| 3–4   | Nov 16 – Nov 27 | Phase 1     | Ingested Grade 12 curriculum (5 subjects) + onboarding + lesson renderer live in staging |
-| 5–7   | Nov 30 – Dec 18 | Phase 2     | Streaming tutor + Teach Me working on device                                             |
-| 8–9   | Dec 21 – Jan 1  | Phase 3     | Photo → OCR → hint-first homework (1-week float into January)                            |
-| 10–11 | Jan 4 – Jan 15  | Phase 4     | Quiz generation, attempts, grading, practice                                             |
-| 12–13 | Jan 18 – Jan 29 | Phase 5     | Mastery, weaknesses, study plans                                                         |
-| 14–15 | Feb 1 – Feb 12  | Phase 6     | All screens on real data, design/perf pass                                               |
-| 16    | Feb 15 – Feb 19 | Phase 7     | Gamification and progress                                                                |
-| 16–17 | Feb 15 – Feb 26 | Phase 8 + 9 | Admin app + hardening (parallel)                                                         |
-| 18    | Mar 1 – Mar 5   | Phase 10    | Staging, beta cohort, store submission prep                                              |
-| 19–20 | Mar 8 – Mar 22  | Phase 10    | Beta, store review, staged rollout, launch                                               |
-| 21–22 | Mar 23 – Apr 2  | Buffer      | Contingency                                                                              |
+### 25.1 Full v1 track
 
-**Milestones (go/no-go)**
+| Week  | Dates           | Phase       | Milestone                                                |
+| ----- | --------------- | ----------- | -------------------------------------------------------- |
+| 1     | Nov 16 – Nov 20 | Phase 0     | Blockers closed, CI green, licence answered              |
+| 2–3   | Nov 23 – Dec 4  | Phase 1     | Five subjects ingested; three published; onboarding live |
+| 4–6   | Dec 7 – Dec 25  | Phase 2     | Streamed tutor + Teach Me on device                      |
+| 7–8   | Dec 28 – Jan 8  | Phase 3     | Photo → OCR → hint ladder                                |
+| 9–10  | Jan 11 – Jan 22 | Phase 4     | Quizzes, attempts, grading, history                      |
+| 11–12 | Jan 25 – Feb 5  | Phase 5     | Mastery, weaknesses, study plans                         |
+| 13    | Feb 8 – Feb 12  | Phase 6     | All screens on real data                                 |
+| 14    | Feb 15 – Feb 19 | Phase 7     | Gamification                                             |
+| 14–16 | Feb 15 – Mar 5  | Phase 8 + 9 | Admin app and hardening in parallel                      |
+| 17    | Mar 8 – Mar 12  | Phase 10    | Staging, store prep                                      |
+| 18–20 | Mar 15 – Apr 2  | Phase 10    | Beta, review, staged rollout                             |
+| 21    | Apr 5 – Apr 9   | —           | Buffer                                                   |
 
-| ID  | Date       | Criterion                                                                      |
-| --- | ---------- | ------------------------------------------------------------------------------ |
-| M0  | 2026-11-13 | Phase 0 exit; all defects closed; corpus checksummed and licence recorded      |
-| M1  | 2026-11-27 | Grade 12 curriculum ingested and browsable; onboarding complete; maths renders |
-| M2  | 2026-12-18 | Tutor + Teach Me demoable end to end, grounded in lesson content               |
-| M3  | 2027-01-08 | Photo homework works                                                           |
-| M4  | 2027-01-22 | Quiz + grading works                                                           |
-| M5  | 2027-02-05 | Learning loop closed (mastery + plan)                                          |
-| M6  | 2027-02-19 | Beta build in testers' hands                                                   |
-| M7  | 2027-03-05 | Store submission                                                               |
-| M8  | 2027-03-19 | Release candidate approved; staged rollout starts                              |
-| M9  | 2027-03-22 | Public launch                                                                  |
+### 25.2 MVP track (default)
 
-**MVP track (default).** [§3.3](#33-mvp-definition-minimum-shippable-loop) is this schedule minus Phases 7 and 8, minus study plans, minus Physics/Chemistry content: ~70 developer-days. Week numbers below are relative to the first MVP engineering week.
+Relative weeks from the first MVP engineering week; MVP is this schedule minus Phases 7 and 8, minus study plans, minus Physics/Chemistry bodies — ≈67 developer-days.
 
-| Weeks | MVP milestone                                                           |
-| ----- | ----------------------------------------------------------------------- |
-| 1     | Phase 0 exit: D5/D6, D8, D9, e2e harness, CI                            |
-| 2–3   | Three subjects ingested; onboarding and lesson renderer live in staging |
-| 4–6   | Streaming tutor + Teach Me demoable on device                           |
-| 7–8   | Photo homework (OCR → hint ladder)                                      |
-| 9–10  | Quiz generation, attempts, grading, history                             |
-| 11    | Mastery tree + weakness list                                            |
-| 12    | Mobile integration: every screen on real data, all states               |
-| 13    | Hardening subset: deletion, policy, secrets, rate limits, backups       |
-| 14    | Beta build with 20–50 testers                                           |
-| 15–17 | Beta soak, store submission, review, public listing                     |
+| Weeks | MVP milestone                                                          |
+| ----- | ---------------------------------------------------------------------- |
+| 1     | Phase 0 exit: D11, D14, D9, D8 remainder, harness, CI                  |
+| 2–3   | Three subjects published; onboarding and lesson reader live in staging |
+| 4–6   | Streaming tutor + Teach Me demoable on device                          |
+| 7–8   | Photo homework (OCR → hint ladder)                                     |
+| 9–10  | Quiz generation, attempts, grading, history                            |
+| 11    | Mastery tree + weakness list                                           |
+| 12    | Mobile integration: every screen on real data                          |
+| 13    | Hardening subset: deletion, policy, secrets, limits, backups           |
+| 14    | Beta build with 20–50 testers                                          |
+| 15–18 | Beta soak, store submission, review, public listing                    |
 
-The engineering track is shorter than the calendar suggests: store review and the beta soak are fixed costs, so MVP buys **scope and cost reduction** more than it buys calendar time — roughly four weeks earlier than the full track, not twelve.
+Mapped to dates: Phase 0 (Nov 16–20) → Phase 1 (Nov 23 – Dec 4) → Phase 2 (Dec 7 – 25) → Phase 3 (Dec 28 – Jan 8) → Phase 4 (Jan 11 – 22) → Phase 5 (Jan 25 – 29) → Phase 6 (Feb 1 – 5) → hardening subset (Feb 8 – 12) → beta (Feb 15 – 26) → store review and launch **~Mar 19, 2027** with a two-week buffer.
 
-**Exam sprint (only if the March matric window is a hard requirement).** A 12-week reduction that ships before the exam, at reduced scope:
+### 25.3 Milestones (go/no-go)
 
-- Launch **Myanmar, English, Mathematics** only; Physics and Chemistry show "coming soon".
-- Tutor + Teach Me + quiz + mastery only; **no photo homework, no study plans, no gamification**.
-- Admin limited to the KYC queue and a read-only content coverage view; content ships via the import CLI.
-- Content rewritten or cleared for the three subjects by week 4 — this is the critical path, not engineering.
-- Target **2027-01-25**; the full plan then resumes from week 12 as v1.1.
+| ID  | Date       | Criterion                                                                  |
+| --- | ---------- | -------------------------------------------------------------------------- |
+| M0  | 2026-11-20 | Phase 0 exit; CI green; licence answer recorded                            |
+| M1  | 2026-12-04 | Three subjects published and browsable; maths renders; onboarding complete |
+| M2  | 2026-12-25 | Tutor and Teach Me demoable end to end, grounded with citations            |
+| M3  | 2027-01-08 | Photo homework works on device                                             |
+| M4  | 2027-01-22 | Quiz + grading + history works                                             |
+| M5  | 2027-01-29 | Mastery moves; weak topics listed                                          |
+| M6  | 2027-02-05 | Every screen on real data; device matrix recorded                          |
+| M7  | 2027-02-26 | Beta soak complete; store submission                                       |
+| M8  | 2027-03-12 | Release candidate approved; rollout starts                                 |
+| M9  | 2027-03-19 | Public launch                                                              |
 
-**Compression options if the full date slips:** launch 3 subjects (Myanmar/English/Maths) and defer Physics/Chemistry bodies to v1.1; ship chat + quiz + mastery before study plans; defer gamification; defer admin curriculum authoring (import CLI only) and keep the KYC queue.
+### 25.4 Exam sprint (only if the March window is mandatory)
 
-**Expansion risks:** OCR quality for handwritten Burmese, math rendering fidelity, and the Physics/Chemistry content gap are the tasks most likely to consume the buffer. Only content work can be parallelised with a second person; the engineering track is serial.
+A 12-week cut that ships before the matric exams at reduced scope:
+
+- **Myanmar, English, Mathematics only**; Physics and Chemistry show "coming soon".
+- Tutor + Teach Me + quizzes + mastery only; **no photo homework, no study plans, no gamification**.
+- Admin limited to the KYC queue and a read-only coverage view; content ships via the import CLI.
+- Content for the three subjects cleared or rewritten by week 4 — this is the critical path, not engineering.
+- Target **~2027-02-08**, then resume the full track as v1.1.
+
+### 25.5 Compression options if the date slips
+
+Drop in this order: gamification → study plans → admin app curriculum authoring (keep the KYC queue) → daily practice → Physics/Chemistry bodies → photo homework. Do **not** drop: account deletion, quota enforcement, privacy documents, or the licence gate.
+
+Store review and beta soak are fixed calendar cost: MVP buys roughly four weeks and a much smaller cost surface, not a dramatically earlier date.
 
 ---
 
@@ -1701,122 +1154,83 @@ The engineering track is shorter than the calendar suggests: store review and th
 
 ### 26.1 Product
 
-- [ ] Onboarding works for a brand-new account on iOS and Android (Grade 12 only; other grades show "coming soon")
-- [ ] Grade 12 curriculum browse + lesson content complete for the five launch subjects, with no empty published lesson
-- [ ] Curriculum coverage page matches the import report (chapters/lessons/assets/gaps)
-- [ ] Maths, Physics, and Chemistry equations render (no raw `$$`); 30 sampled equations verified per subject
-- [ ] Burmese lessons render with correct font, line-height, and no zero-width artifacts
-- [ ] Every published lesson has a licence record and a source/page footer
-- [ ] 0 broken lesson asset links on a full crawl of published content
-- [ ] Tutor streams, respects lesson scope, and switches language
-- [ ] Teach Me completes the full loop and never leaks the answer early
-- [ ] Photo upload → OCR → hint-first homework works on low-end Android
-- [ ] Quiz generation, attempt, grading, and review work for all four types
-- [ ] Mastery updates from attempts and shows honest confidence
-- [ ] Study plan generates valid, grade-appropriate items
-- [ ] Progress and streaks reflect real activity
-- [ ] Account deletion works end to end
+- [ ] Onboarding completes in Burmese and English and is skippable only by choosing a default.
+- [ ] Every screen has data, empty, loading and error states.
+- [ ] Core loop verified on a low-end Android device.
+- [ ] Physics/Chemistry show an honest "content coming soon", never an empty lesson.
+- [ ] AI content is labelled; the academic-integrity stance is visible in homework mode.
 
 ### 26.2 Backend
 
-- [ ] 401/403 semantics verified across all routes
-- [ ] Authorization matrix test covers every route
-- [ ] Quotas and rate limits active
-- [ ] All migrations applied to staging and production with backups
-- [ ] `/health/ready` wired to the platform
-- [ ] Graceful shutdown and connection draining verified
-- [ ] Provider failover tested
-- [ ] Backups restored in a drill within the last 90 days
+- [ ] All Phase 0 defects closed; authz matrix test green.
+- [ ] Quotas enforced per action with visible remaining usage.
+- [ ] Cost per active student-day within target; alerts configured.
+- [ ] Migrations applied through the pipeline, with a rehearsed rollback.
+- [ ] Health, uptime and error budgets monitored.
 
-### 26.3 Security & privacy
+### 26.3 Security and privacy
 
-- [ ] No secrets in repo, image, or client bundle
-- [ ] Dependency and secret scans clean
-- [ ] Pen-test/ASVS findings closed or accepted
-- [ ] PII redaction verified in logs and prompts
-- [ ] Privacy policy, ToS, AI disclaimer live
-- [ ] Age policy implemented
-- [ ] Content licensing sign-off per subject; attribution/“original content” notice shown in-app
-- [ ] Data retention jobs running
+- [ ] No PII in logs; Sentry scrubbing verified.
+- [ ] Deletion path tested on a real account, objects included.
+- [ ] Secrets in a manager; no `.env` in any image or repo.
+- [ ] Dependency and secret scans clean.
+- [ ] Privacy policy, terms and AI disclosure published and linked.
 
 ### 26.4 Mobile release
 
-- [ ] `expo-doctor` clean; EAS production build succeeds
-- [ ] Bundle ids, icons, splash, permission strings final
-- [ ] iOS privacy manifest and Play data safety accurate
-- [ ] Crash-free ≥ 99.5% in beta
-- [ ] Deep links verified
-- [ ] OTA channel and runtimeVersion configured
-- [ ] Store listings, screenshots, preview video, keywords localized
-- [ ] Support email and website live
+- [ ] Store listings, screenshots, age rating and privacy labels match actual behaviour.
+- [ ] `runtimeVersion` and build profiles correct; OTA policy documented.
+- [ ] Crash reporting and analytics verified in a release build.
+- [ ] Burmese typography reviewed on small screens.
 
 ### 26.5 Operations
 
-- [ ] Dashboards for API, AI, queue, DB, business metrics
-- [ ] Alerts routed and tested (send a fake page)
-- [ ] Runbooks: deploy, rollback, restore, provider outage, incident, deletion
-- [ ] On-call schedule (even if it is one person with a backup)
-- [ ] Status page
-- [ ] Cost alerts and budget
-- [ ] Analytics funnel verified with a real device
+- [ ] Runbooks for provider outage, DB failover, cost spike and abuse.
+- [ ] Support inbox and known-issues page live in both languages.
+- [ ] Backup restore rehearsed; on-call rotation named even if it is one person.
 
 ### 26.6 Go/no-go
 
-- [ ] All §3.1 release gates met
-- [ ] No open P0/P1 bugs
-- [ ] Rollback rehearsed in the last 7 days
-- [ ] Beta feedback top-10 triaged
-- [ ] Legal and content licensing signed off
+Any unchecked item in 26.3 blocks launch. Any unchecked item in 26.1–26.2 requires a written, dated deferral with a mitigation.
 
 ---
 
 ## 27. Risks & mitigations
 
-| #   | Risk                                                                                                      | Likelihood | Impact   | Mitigation                                                                                                                                                                                     |
-| --- | --------------------------------------------------------------------------------------------------------- | ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | Ministry copyright blocks verbatim use of the textbooks                                                   | High       | Critical | Resolve `D-CURRICULUM` in week 1–2; default to `REFERENCE_ONLY` (use the corpus for scope/eval, ship rewritten bodies); publish endpoint refuses unlicensed sources; legal sign-off in Phase 9 |
-| R2  | Burmese tutor quality is poor                                                                             | Medium     | High     | 120-item eval set from week 3; native-speaker review; bilingual fallback; iterate prompts weekly                                                                                               |
-| R3  | Handwritten Burmese/English OCR unreliable                                                                | High       | Medium   | LLM vision first; show editable transcription; allow "type instead"; cap expectations in UI                                                                                                    |
-| R4  | AI cost exceeds price point                                                                               | Medium     | High     | Quotas from day one; measure cost/student from week 5; small model for non-tutoring tasks; prompt caching                                                                                      |
-| R5  | LLM latency ruins chat UX                                                                                 | Medium     | High     | Streaming + TTFT SLO; region near users; provider failover; shorter max output                                                                                                                 |
-| R6  | Solo developer bus factor                                                                                 | High       | High     | Document runbooks; keep infra simple; no bespoke platform; ADRs for every decision                                                                                                             |
-| R7  | App store rejection (minors, AI, data)                                                                    | Medium     | High     | Pre-review guidelines; accurate privacy labels; age gate; AI disclaimer; appeal plan                                                                                                           |
-| R8  | Security incident (PII, tokens)                                                                           | Low        | Critical | ASVS review, pen test, least privilege, audit logs, incident runbook, breach comms                                                                                                             |
-| R9  | Scope creep into voice/parents/teachers                                                                   | High       | High     | This document is the scope contract; post-v1 table is the only intake path                                                                                                                     |
-| R10 | Low-end Android performance                                                                               | Medium     | Medium   | Test on a 3 GB RAM device; virtualized lists; image compression; startup budget                                                                                                                |
-| R11 | Provider outage or policy change                                                                          | Medium     | High     | Adapter interface + second provider; no vendor types in domain; contract tests                                                                                                                 |
-| R12 | Low retention after launch                                                                                | Medium     | High     | Instrument funnel from day one; beta cohort; weekly "next best action"; study plans                                                                                                            |
-| R13 | Exam-season traffic spike                                                                                 | Medium     | Medium   | Load test at 3× expected; autoscaling; queue-based OCR; graceful AI degradation                                                                                                                |
-| R14 | Data loss                                                                                                 | Low        | Critical | PITR, backups, restore drills, soft deletes, no destructive migrations without backup                                                                                                          |
-| R15 | Physics has **no body text** and Chemistry covers only 21 of its pages                                    | High       | High     | Treat TOC as the outline; author summaries in week 3–4; never publish an empty lesson; show "content coming soon" per subject in the app; re-extract from source PDFs as a fallback            |
-| R16 | Naive segmentation creates hundreds of fake lessons from heading noise                                    | High       | Medium   | Normalizer + heuristics tested against fixtures; admin review queue before publish; coverage report vs TOC diff                                                                                |
-| R17 | Math rendering breaks on mobile (KaTeX/WebView performance, `aligned`, `\text{}`)                         | Medium     | High     | Prototype the renderer in week 3, not week 14; CI parses every equation with KaTeX; native fallback for inline math; cap WebView instances                                                     |
-| R18 | OCR extraction noise (repeated headers, duplicated `UNIT` headings, broken image refs, zero-width spaces) | High       | Medium   | Idempotent normalizer; `content:lint` baseline; 10 known empty refs replaced with placeholders; spot-check 20 lessons per subject                                                              |
-| R19 | Burmese corpus size/font issues on low-end devices (726 KB markdown, long paragraphs)                     | Medium     | Medium   | Chunk into lessons of ≤4k tokens; lazy-load assets; test long passages on a 360 dp device                                                                                                      |
+| #   | Risk                                                             | Likelihood | Impact | Mitigation                                                                                                           |
+| --- | ---------------------------------------------------------------- | ---------- | ------ | -------------------------------------------------------------------------------------------------------------------- |
+| R1  | Textbook licence refused → all three MVP subjects need authoring | Medium     | High   | Start `D-CURRICULUM` in week 1; ship Maths + English first if Myanmar slips; budget 10–15 content days               |
+| R2  | Burmese maths OCR too weak for homework mode                     | Medium     | High   | Eval set from week 3; confirm-before-solve UX; fall back to pasted text without losing the feature                   |
+| R3  | LaTeX rendering poor on low-end Android                          | Medium     | Medium | Validate at Phase 1 entry with 10 representative equations; fall back to server-rendered images for broken cases     |
+| R4  | AI cost exceeds the Myanmar price point                          | Medium     | High   | Quotas from day one, prompt caching, small models for summaries, measured cost per session before launch             |
+| R5  | Provider latency or outage degrades the tutor                    | Medium     | Medium | Adapter interface with a second provider, timeout plus retry, graceful "try again" messaging, non-streaming fallback |
+| R6  | Scope creep from the spec's "should have" list                   | High       | Medium | §3.3 is authoritative for MVP; Appendix C requires removing something of equal size                                  |
+| R7  | Single-developer bus factor                                      | High       | High   | Docs as code (this plan), CI gates, runbooks, no undocumented production state                                       |
+| R8  | Store rejection over minors, AI disclosure or data safety        | Low        | High   | Complete labels early in Phase 10; keep AI disclosure in-app and in the listing; age gate per `D-MINORS`             |
+| R9  | Corpus drift (re-extraction changes headings/bodies)             | Medium     | Medium | Checksums per source, `content:lint` in CI, import idempotency tests                                                 |
+| R10 | Throttling or streaming breaks under real use                    | Medium     | Medium | D14 fixed in Phase 0; load test with SSE concurrency in Phase 9                                                      |
 
 ---
 
 ## 28. Open decisions
 
-Each item has a recommendation and a deadline. Record the final choice as an ADR in `docs/adr/`.
+Each has a recommendation and a deadline. Record the final choice as a short ADR in `docs/adr/` so later phases do not relitigate it.
 
-| ID              | Decision                                                  | Recommendation                                                                                                                                                                                               | Needed by                               | Owner       |
-| --------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | ----------- |
-| D-LLM           | Primary LLM provider and failover                         | OpenAI-compatible primary (GPT-class mid-tier) + one alternate adapter; keep model name in config                                                                                                            | Phase 2 start (week 5)                  | BE          |
-| D-OCR           | OCR approach                                              | LLM vision for photos; provider OCR only if cost forces it                                                                                                                                                   | Phase 3 start (week 8)                  | BE          |
-| D-HOSTING       | API/DB/Redis hosting                                      | Fly.io + Neon + Upstash + R2                                                                                                                                                                                 | Phase 0 (week 2)                        | OPS         |
-| D-STORAGE       | Object storage                                            | Cloudflare R2                                                                                                                                                                                                | Phase 3 (week 8)                        | OPS         |
-| D-CURRICULUM    | Rights to the five G12 textbook bundles                   | Formal written permission for verbatim redistribution; if not obtainable before week 2, set `REFERENCE_ONLY` and author original bodies against the official scope                                           | **Phase 0 (week 2) — blocks ingestion** | CONTENT/OPS |
-| D-CONTENT-MODE  | Ship textbook text verbatim vs. rewritten original bodies | If permission is granted, ship verbatim with attribution and page citations. If not, ship original bodies that follow the official chapter/lesson scope and use the corpus only for eval and coverage checks | Phase 1 (week 3)                        | CONTENT     |
-| D-ASSET-HOSTING | Where the ~330 textbook images live                       | R2 (or the main object store) under `g12/<subject>/<page>/<asset>` with checksums; never serve from the app bundle or repo                                                                                   | Phase 1 (week 3)                        | OPS         |
-| D-MINORS        | Age policy and guardian consent                           | 13+ self-serve; under-13 blocked in v1, guardian flow post-v1                                                                                                                                                | Phase 9 (week 16)                       | OPS         |
-| D-KYC           | Is KYC mandatory to use the app?                          | Optional for learning; required only for exam-registration or verified-student features                                                                                                                      | Phase 1 (week 3)                        | Product     |
-| D-MONETIZATION  | Free/beta pricing and future model                        | Free closed beta; decide paid tiers after beta retention data                                                                                                                                                | Post-beta (week 18)                     | Product     |
-| D-VOICE         | Voice scope                                               | Defer entirely to v1.3                                                                                                                                                                                       | Now                                     | Product     |
-| D-PARENT        | Parent/teacher timing                                     | Defer to v1.4/v1.5                                                                                                                                                                                           | Now                                     | Product     |
-| D-MONOREPO      | Merge repos into a monorepo                               | Keep separate for now; revisit at 10k DAU or weekly cross-repo changes                                                                                                                                       | Phase 0 (week 2)                        | OPS         |
-| D-RUNTIME       | `runtimeVersion` policy                                   | Fingerprint if native deps churn; otherwise `appVersion`                                                                                                                                                     | Phase 6 (week 14)                       | MOB         |
-| D-ANALYTICS     | Product analytics vendor                                  | PostHog Cloud (EU/self-host option)                                                                                                                                                                          | Phase 6 (week 14)                       | Product     |
+| ID                    | Decision                            | Recommendation                                                                                                            | Needed by                           | Owner       |
+| --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ----------- |
+| `D-CURRICULUM`        | Rights to the five Grade 12 bundles | Written permission for verbatim redistribution; otherwise `REFERENCE_ONLY` and original bodies against the official scope | **Phase 0 — blocks Phase 1**        | CONTENT/OPS |
+| `D-LLM`               | Primary provider and failover       | OpenAI-compatible primary plus one alternate adapter; model names in config                                               | Phase 2 start                       | BE          |
+| `D-OCR`               | OCR approach                        | LLM vision for photos, especially maths; provider OCR only if cost forces it                                              | Phase 3 start                       | BE          |
+| `D-HOSTING`           | API/DB/Redis hosting                | Fly.io (Singapore) + Neon + Upstash                                                                                       | Phase 0                             | OPS         |
+| `D-STORAGE`           | Object storage and upload mechanism | Cloudflare R2 with presigned PUT; drop the global multer limit once presign ships                                         | Phase 3                             | OPS         |
+| `D-ASSETS`            | Where the ~330 textbook images live | R2 under `g12/<subject>/<page>/<asset>`; never in the app bundle                                                          | Phase 1                             | OPS         |
+| `D-MINORS`            | Age policy and guardian consent     | 13+ self-serve; under-13 blocked in v1                                                                                    | Phase 9 (earlier if stores require) | Product     |
+| `D-KYC`               | Is KYC mandatory?                   | Optional for learning; required only for verified-student features                                                        | Phase 1                             | Product     |
+| `D-MONETIZATION`      | Pricing and free allowance          | Free closed beta; decide tiers after beta retention data                                                                  | Post-beta                           | Product     |
+| `D-MONOREPO`          | Merge the three repos               | Keep separate; add generated API types; revisit at ~10k DAU                                                               | Phase 0                             | OPS         |
+| `D-RUNTIME`           | `runtimeVersion` policy             | Fingerprint while native deps churn, then `appVersion`                                                                    | Phase 6                             | MOB         |
+| `D-ANALYTICS`         | Analytics vendor                    | PostHog Cloud (EU or self-host option)                                                                                    | Phase 6                             | Product     |
+| `D-VOICE`, `D-PARENT` | Voice and family features           | Defer to v1.3 / v1.4–v1.5                                                                                                 | Now                                 | Product     |
 
 ---
 
@@ -1832,152 +1246,132 @@ Phase 2..8 ───────────────────────
                                         │
                                         ▼
                                    Phase 10 (launch)
+
+Phase 6 consumes the newest slice at all times; it is not a single gate at the end.
 ```
 
-## Appendix B — Immediate next actions (this week)
+---
 
-1. Resolve **D-HOSTING** and create staging accounts (Fly/Neon/Upstash/R2).
-2. Resolve **D-CURRICULUM**: read the five copyright notices, ask for written permission, and decide verbatim vs. rewritten. Nothing else in the content track can start until this is answered.
-3. Move the five `*GMS` bundles to `content/sources/g12/<subject>/` and write `content/manifest.json` with sha256 checksums. Commit (or LFS-track) them; they are currently untracked in the workspace root (`curriculum/`).
-4. ~~Open a `phase-0` branch and fix D1, D2, D3, D4 with tests before anything else.~~ **Done 2026-11-15** — D1–D4, D7, D12, D13 fixed with four new spec files (see §2.6).
-5. Commit the backend's uncommitted work; initialize git in `pyin-nyar-admin`. **Backend committed 2026-11-15; `pyin-nyar-admin` still has no git repo.**
-6. Add `.env.example` files and the Zod env schema so a fresh clone boots.
-7. Write `content/QUALITY.md` from §2.5: per-book gaps (Physics TOC-only, Chemistry pp. 20–40), 10 empty image refs, heading noise, page map.
-8. Add CI skeletons so every subsequent PR is gated from day one, including the `content:lint` check.
-9. Create `docs/adr/0001-llm-provider.md`, `0002-hosting.md`, and `0003-content-licensing.md`.
+## Appendix B — Immediate next actions
+
+1. **Resolve `D-CURRICULUM`.** Read the licence pages in all five bundles, request written permission, and decide verbatim vs. rewritten. Nothing in the content track moves until this is answered.
+2. ~~Fix D19, then finish D11.~~ **Done 2026-12-01.** `EmailService` boots with no key in development and fails in production; a production boot with `OTP_DEV_LOG=true` aborts.
+3. **Tune D14.** Per-route throttles so chapter browsing and SSE do not 429 in normal use.
+4. **Finish D9.** Complete both `.env.example` files and add the Zod env schema so a fresh clone boots. (D10 and D20 are done.)
+5. **Stand up CI.** Lint, typecheck and `content:lint` on every pull request. No test stage — tests are out of scope ([Appendix C](#appendix-c--working-agreements)).
+6. **Commit the working tree** (multer, body limit, OTP gate, email boot fix, test-suite removal, env example) and initialise git in `pyin-nyar-admin`.
+7. **Create the ADRs** for `D-CURRICULUM`, `D-HOSTING` and `D-LLM`.
+8. **Write `content/QUALITY.md`** from [§2.5](#25-curriculum-corpus): per-book gaps, 10 empty refs, heading noise, page map.
+
+---
 
 ## Appendix C — Working agreements
 
-- **No feature without a test.** A PR that adds an endpoint adds an e2e test; a PR that changes mastery adds a property test.
+- **No automated tests.** Do not add unit, integration or e2e specs, a test-runner config, or test-only dependencies. Verify manually against staging and record the smoke path. Adopted 2026-12-01; reversing it needs an explicit decision.
 - **No `userId` from the body.** Identity comes from the token. Ever.
 - **No prompt change without a version bump** and an eval run.
-- **No destructive migration without a backup and a documented forward-fix.**
-- **No new dependency without checking** whether an Expo/Nest/React built-in already does it.
-- **No scope addition without moving something to post-v1.**
-- **No content publish without a licence, a non-empty body, and a passing link check.**
-- **Ship weekly to staging; ship to production only through the pipeline.**
+- **No destructive migration** without a backup and a documented forward-fix.
+- **No new dependency** before checking whether Nest, Expo or React already does it.
+- **No scope addition** without moving something of equal size to post-v1.
+- **No content publish** without a licence, a non-empty body and a passing lint.
+- **Deterministic code owns truth.** The model never computes grades, mastery or quotas.
+- **Ship weekly to staging**; production only through the pipeline.
 
-## Appendix D — Corpus inventory and import baseline
+---
 
-Snapshot of the five Grade 12 bundles as received on 2026-10-30. Re-run `content:lint` after any re-extraction; this table is the expected baseline.
+## Appendix D — Corpus baseline
 
-| Subject     | Bundle dir                       | Source pages   | Markdown | Words   | Headings | Assets | Equations          | Status                                   |
-| ----------- | -------------------------------- | -------------- | -------- | ------- | -------- | ------ | ------------------ | ---------------------------------------- |
-| Myanmar     | `1_G12 Myanmar Textbook GMS`     | 155            | 726 KB   | ~18,600 | 85       | 16     | 0                  | Complete body                            |
-| English     | `2_G12 English Textbook GMS`     | 151            | 311 KB   | ~48,500 | 434      | 101    | 0                  | Complete: 12 units + 4 reviews + 4 poems |
-| Mathematics | `3_G12 Mathematics Textbook GMS` | 220            | 289 KB   | ~51,900 | 271      | 194    | ~1,034 `$$` blocks | Complete: 11 chapters                    |
-| Physics     | `4_G12 Physics Textbook GMS`     | 6 (of 249)     | 10 KB    | ~950    | 4        | 1      | 0                  | **TOC only** — 13 chapters, no bodies    |
-| Chemistry   | `5_G12 Chemistry Textbook GMS`   | 21 (pp. 20–40) | 52 KB    | ~7,700  | 30       | 16     | ~71 `$$` blocks    | **Partial** — starts §1.5, ends mid-§2.3 |
+Expected import result against the corpus as received (re-run `content:lint` after any re-extraction; [§2.5](#25-curriculum-corpus) holds the detailed inventory).
 
-Known defects to baseline in the first `content:lint` run:
+| Expectation              | Value                                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Chapters                 | Myanmar section tree, English 12 units + 4 reviews + 4 poems, Maths 11, Physics 13 (empty), Chemistry 2 (partial) |
+| Lessons before filtering | ~350–450; ~250 publishable after review                                                                           |
+| Assets                   | ~330 files to upload; 10 placeholders for broken refs                                                             |
+| Publishable on day one   | Myanmar, English, Mathematics (licence permitting)                                                                |
+| Structure only           | Physics and Chemistry until bodies are authored or re-extracted                                                   |
 
-| Defect                                                    | Count       | Location                                |
-| --------------------------------------------------------- | ----------- | --------------------------------------- |
-| Empty image refs `![]()`                                  | 10          | 9 Chemistry, 1 Maths                    |
-| Missing image files                                       | 0           | —                                       |
-| Duplicate unit headings                                   | 8           | English (`# UNIT 1`, `# UNIT` × 7 more) |
-| Non-lesson headings (`Example`, `Solution`, `Q 1 to Q 4`) | many        | Maths, Chemistry                        |
-| Missing bodies                                            | 13 chapters | Physics                                 |
-| Missing page ranges                                       | 2 sections  | Chemistry (§1.1–1.4, post-§2.3)         |
-
-**Expected import result (dry run, before content authoring):**
-
-- Chapters: Myanmar section tree, English 12 units + 4 reviews + 4 poems, Maths 11, Physics 13 (empty), Chemistry 2 (partial).
-- Lessons: ~350–450 records across the five books before noise filtering; expect ~250 published after review.
-- Assets: ~330 files to upload; 10 placeholders.
-- Publishable on day one: **Myanmar, English, Mathematics** (licence-dependent). Physics and Chemistry are **structure only** until bodies are authored.
-
-**Per-subject notes**
-
-- **Myanmar:** Surya OCR, 155 pages, no math. Section structure is `အပိုင်း` / `အခန်း`. Long prose paragraphs; watch line-height and zero-width spaces. 16 images.
-- **English:** mixed `pdftext` + `surya`; heading noise is high (434 headings); unit bodies are clean. 101 images. Reviews and poems are separate lesson types.
-- **Mathematics:** Surya OCR; ~1,034 display equations and 21 chapters' worth of `#### Example` / `#### Solution` headings. One `G-12 Math Figures.ai` file is a PDF, not an image — exclude it from the asset set.
-- **Physics:** only front matter and the contents table. The TOC lists 13 chapters but chapters 7–9 have blank titles in the extraction. Needs re-extraction or authoring.
-- **Chemistry:** starts at §1.5, has 9 empty image refs, and stops mid-§2.3. Exercise groups (`Q 1 to Q 4`) are promoted to `##` headings.
+Per-subject notes: **Myanmar** (Surya OCR, 155 pages, Burmese section structure, 16 images, watch line-height and zero-width spaces); **English** (mixed extraction, 434 headings, 101 images, reviews and poems are separate lesson kinds); **Mathematics** (Surya OCR, ~1,034 display equations, `#### Example`/`#### Solution` heading noise, one unreferenced `G-12 Math Figures.ai` design source to skip); **Physics** (front matter only, blank titles for chapters 7–9); **Chemistry** (starts §1.5, 9 empty image refs, exercise groups promoted to headings).
 
 ---
 
 ## Appendix E — Feature traceability (spec → plan)
 
-[`FEATURE-SPEC.md`](./FEATURE-SPEC.md) owns the product definition. This appendix maps every spec feature to the phase that delivers it and records what exists in the code today. Update it when a phase ships or a spec section changes; §E.5 is the list of places the two documents still disagree.
+[`FEATURE-SPEC.md`](./FEATURE-SPEC.md) owns the product definition. This appendix maps every spec feature to the phase that delivers it and records what exists today. Update it when a phase ships or a spec section changes.
 
 ### E.1 Core features (§4 of the spec)
 
-| Spec | Feature                             | Delivered by                                                        | Status today                                                                   |
-| ---- | ----------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| §4.1 | AI Tutor Chat                       | Phase 2 (§10)                                                       | Not started — `src/conversation` is DTOs only                                  |
-| §4.2 | Guided teaching ("Teach Me")        | Phase 2 (§10, task 2.10)                                            | Not started — `TeachSession` is not modelled                                   |
-| §4.3 | Homework & question helper          | Phase 3 (§11)                                                       | Not started — `Upload` model only                                              |
-| §4.4 | Learning materials & document tutor | Post-v1 (§20, v1.2 PDF ingestion)                                   | Out of v1 — pasted text can ride Phase 3's extracted-text path                 |
-| §4.5 | Quiz & practice generator           | Phase 4 (§12)                                                       | Not started — admin list/create only                                           |
-| §4.6 | Progress & topic mastery            | Phase 5 (§13) + Phase 7 (§15)                                       | Not started — `MasteryScore` model only                                        |
-| §4.7 | Personalized study plan             | Phase 5 (§13, tasks 5.5–5.6)                                        | Not started — `StudyPlan` / `StudyPlanItem` models only                        |
-| §4.8 | Burmese & English support           | Phase 1 typography (§9.2, task 1.15) + Phase 2 prompt policy (§7.3) | Partial — `Language` enum on `User` and `Conversation`; no UI string catalogue |
+| Spec | Feature                      | Delivered by                                              | Status today                                                        |
+| ---- | ---------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
+| §4.1 | AI Tutor chat                | Phase 2                                                   | Not started — `src/conversation` is DTOs only                       |
+| §4.2 | Guided teaching (Teach Me)   | Phase 2                                                   | Not started — no `TeachSession`                                     |
+| §4.3 | Homework and question helper | Phase 3                                                   | Not started — `Upload` model only                                   |
+| §4.4 | Materials and document tutor | v1.2 (post-v1)                                            | Out of MVP; pasted text rides Phase 3                               |
+| §4.5 | Quiz and practice generator  | Phase 4                                                   | Not started — admin list/create only                                |
+| §4.6 | Progress and topic mastery   | Phase 5 (+7)                                              | Not started — `MasteryScore` model only                             |
+| §4.7 | Personalised study plan      | Phase 5 (v1.1)                                            | Not started — models and DTOs only                                  |
+| §4.8 | Burmese and English support  | Phase 1 (catalogue, typography) + Phase 2 (prompt policy) | Partial — `Language` enum on `User`/`Conversation`; no UI catalogue |
 
 ### E.2 Cross-cutting requirements (§5 of the spec)
 
-| Spec | Requirement                                         | Delivered by                                          | Status today                                                                 |
-| ---- | --------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
-| §5.1 | Burmese-first onboarding, Unicode typography        | Phase 1 (§9.2, task 1.15); Phase 6 accessibility pass | Partial — Burmese strings are hardcoded per screen; no locale switching      |
-| §5.2 | Mobile-first, low bandwidth, offline tolerance      | Phase 1 (task 1.20 cache) + Phase 6 (§14)             | Partial — typed client and single-flight refresh exist; no query persistence |
-| §5.3 | Affordable access, limits shown before they are hit | §7.6 quotas, Phase 2 (task 2.7)                       | Not started                                                                  |
-| §5.4 | Curriculum localisation and provenance              | Phase 1 (§9) ingestion + publish workflow             | Not started — corpus sits in the workspace, not in the repo                  |
+| Spec | Requirement                                         | Delivered by                         | Status today                                             |
+| ---- | --------------------------------------------------- | ------------------------------------ | -------------------------------------------------------- |
+| §5.1 | Burmese-first onboarding, Unicode typography        | Phase 1                              | Partial — Burmese strings hardcoded per screen           |
+| §5.2 | Mobile-first, low bandwidth, offline tolerance      | Phase 1 (cache) + Phase 6            | Partial — typed client and refresh exist; no persistence |
+| §5.3 | Affordable access, limits shown before they are hit | Phase 2 quotas                       | Not started                                              |
+| §5.4 | Curriculum localisation and provenance              | Phase 1 (importer, `SourceDocument`) | Partial — imported, no provenance or licence fields      |
 
 ### E.3 Later-phase and operational areas (§6–§10 of the spec)
 
-| Spec | Area                                    | Plan decision                                                                                                  |
-| ---- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| §6   | Voice tutor                             | Deferred to v1.3 (§20); non-goal in §3.2                                                                       |
-| §7   | Parent view, teacher/classroom tools    | Deferred to v1.4/v1.5 (§20); non-goal in §3.2                                                                  |
-| §8   | Gamification (goal, streak, XP, badges) | Phase 7 (§15); no leaderboards or paid currency                                                                |
-| §9   | Admin & content management              | Phase 8 (§16); KYC review plus subject/chapter/lesson/quiz admin APIs already exist, admin UI is a placeholder |
-| §10  | Safety, privacy, trust                  | Phase 9 (§17); only encrypted KYC PII exists today                                                             |
+| Spec | Area                         | Plan decision                                                          |
+| ---- | ---------------------------- | ---------------------------------------------------------------------- |
+| §6   | Voice features               | v1.3; non-goal for v1                                                  |
+| §7   | Parent and teacher tools     | v1.4 / v1.5; non-goal for v1                                           |
+| §8   | Gamification                 | Phase 7; no leaderboards, no pressure tactics                          |
+| §9   | Admin and content management | Phase 8 for the UI; admin APIs for KYC, content and quiz already exist |
+| §10  | Safety, privacy, trust       | Phase 9; only encrypted KYC PII exists today                           |
 
 ### E.4 MVP checklist mapping (§11 of the spec)
 
-| §11 bucket | Item                                                                   | Plan location                   | Status                                        |
-| ---------- | ---------------------------------------------------------------------- | ------------------------------- | --------------------------------------------- |
-| Must       | Burmese and English interface                                          | §9.2, §7.3                      | Partial (E.1 §4.8)                            |
-| Must       | Student account and learner profile                                    | Shipped                         | Done — auth, profile read, lazy `Profile` row |
-| Must       | AI tutor chat                                                          | Phase 2                         | Not started                                   |
-| Must       | Guided "Teach Me"                                                      | Phase 2                         | Not started                                   |
-| Must       | Text-based homework helper                                             | Phase 3                         | Not started                                   |
-| Must       | Image upload + OCR with confirmation                                   | Phase 3 (tasks 3.4, 3.7)        | Not started                                   |
-| Must       | Basic PDF/text learning support                                        | **Unassigned** — see E.5 gap 1  | Not started                                   |
-| Must       | Quiz generation from topic or lesson                                   | Phase 4                         | Not started                                   |
-| Must       | Answer explanations and mistake review                                 | Phase 4 (tasks 4.6, 4.9)        | Not started                                   |
-| Must       | Basic learning history                                                 | Phase 4 (§6.6 attempts history) | Not started                                   |
-| Must       | Basic topic-level progress                                             | Phase 5                         | Not started                                   |
-| Must       | AI usage limits and cost monitoring                                    | Phase 2 (2.7) + Phase 8 (8.6)   | Not started                                   |
-| Must       | Answer reporting and feedback                                          | Phase 2 (2.9)                   | Not started                                   |
-| Must       | Privacy policy, terms, account deletion                                | Phase 9 (tasks 9.11, 9.13)      | Not started                                   |
-| Should     | Study recommendations                                                  | Phase 5                         | Not started                                   |
-| Should     | Flashcards, saved notes                                                | **Unassigned** — see E.5 gap 2  | Not started                                   |
-| Should     | Daily practice                                                         | Phase 4 (task 4.7)              | Not started                                   |
-| Should     | Offline access to cached materials                                     | Phase 1 (1.20) + Phase 6        | Not started                                   |
-| Should     | Streak and daily goal                                                  | Phase 7                         | Not started                                   |
-| Later      | Voice, exam simulation, parents, teachers, org plans, wider curriculum | §20 roadmap                     | Deferred by design                            |
+| Bucket | Item                                                                   | Plan location                | Status                                                          |
+| ------ | ---------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------- |
+| Must   | Burmese and English interface                                          | Phase 1 (1.9)                | Not started                                                     |
+| Must   | Student account and learner profile                                    | Shipped + Phase 1 onboarding | **Done / partial** — auth and profile read exist, no write path |
+| Must   | AI tutor chat                                                          | Phase 2                      | Not started                                                     |
+| Must   | Guided Teach Me                                                        | Phase 2                      | Not started                                                     |
+| Must   | Text-based homework helper                                             | Phase 3 (3.5)                | Not started                                                     |
+| Must   | Image upload + OCR with confirmation                                   | Phase 3                      | Not started                                                     |
+| Must   | Basic PDF/text support                                                 | Phase 3 (text) / v1.2 (PDF)  | Not started                                                     |
+| Must   | Quiz generation from topic or lesson                                   | Phase 4                      | Not started                                                     |
+| Must   | Explanations and mistake review                                        | Phase 4                      | Not started                                                     |
+| Must   | Basic learning history                                                 | Phase 4                      | Not started                                                     |
+| Must   | Basic topic-level progress                                             | Phase 5                      | Not started                                                     |
+| Must   | AI usage limits and cost monitoring                                    | Phase 2                      | Not started                                                     |
+| Must   | Answer reporting and feedback                                          | Phase 2 (2.6)                | Not started                                                     |
+| Must   | Privacy policy, terms, account deletion                                | Phase 9                      | Not started                                                     |
+| Should | Study recommendations                                                  | Phase 5 (v1.1)               | Not started                                                     |
+| Should | Flashcards, saved notes                                                | v1.2 — see E.5 gap 2         | Not started                                                     |
+| Should | Daily practice                                                         | v1.1                         | Not started                                                     |
+| Should | Offline cached materials                                               | Phase 6                      | Not started                                                     |
+| Should | Streak and daily goal                                                  | Phase 7                      | Not started                                                     |
+| Later  | Voice, exam simulation, parents, teachers, org plans, wider curriculum | §20 roadmap                  | Deferred by design                                              |
 
 ### E.5 Known spec ↔ plan gaps
 
-These are disagreements between the two documents, not implementation bugs. Close each by changing one of them:
-
-1. **PDF/text material support is "must have" in §11 but v1.2 in §20.** Cheapest closure: Phase 3 already accepts extracted text (task 3.5), so allow pasted text there and record PDF as v1.2; otherwise move the item out of the must-have list.
-2. **Flashcards and saved notes are "should have" in §11 but absent from §3.2's non-goals and unassigned in §20.** Add them to §3.2 or schedule them.
-3. **Burmese-first navigation (§5.1) has no owner task.** The plan localises content language and Burmese glyph rendering (task 1.15) but never localises UI strings. Add a locale-catalogue task to Phase 1 or Phase 6.
-4. **Question types differ.** §4.5 lists matching and step-by-step problem solving; §12 task 4.2 implements MCQ, TRUE_FALSE, FILL_BLANK, SHORT_ANSWER. Record the four supported types in the spec or extend Phase 4.
-5. **Learning-value metrics (§13) are not instrumented.** §22 covers latency, errors and cost, but not "improvement between initial and later assessments" or "repeat practice on weak topics". Add them to the Phase 5 analytics work.
+1. **PDF/text support** — §11 lists it as must-have; the plan ships text in MVP and PDF in v1.2.
+2. **Flashcards and saved notes** — §11 should-have but absent from v1.3's non-goals; now explicitly v1.2.
+3. **Burmese-first UI** — §5.1 has no owner in the spec; task 1.9 covers onboarding and navigation only.
+4. **Question types** — §4.5 lists matching and step-by-step; MVP supports MCQ, TRUE_FALSE, FILL_BLANK; the spec is annotated to match.
+5. **Learning metrics** — §13 asks for assessment-to-assessment improvement; MVP instruments the funnel, attempts, accuracy and mastery movement; the comparative metric arrives with mastery baselines in v1.1.
 
 ### E.6 MVP cut decisions
 
-Scope for the first release is fixed by [§3.3](#33-mvp-definition-minimum-shippable-loop); this table records how each E.5 gap was closed so neither document drifts.
+| Gap                        | Resolution                                                                                            |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1. PDF/text support        | MVP ships pasted text; PDF is v1.2. The spec's must-have is satisfied by text.                        |
+| 2. Flashcards, saved notes | v1.2; explicitly not MVP.                                                                             |
+| 3. Burmese-first UI        | Task 1.9 adds a Burmese/English string catalogue for onboarding and navigation only.                  |
+| 4. Question types          | MVP = MCQ, TRUE_FALSE, FILL_BLANK; `FEATURE-SPEC.md` §4.5 annotated accordingly.                      |
+| 5. Learning metrics        | Funnel, attempts, accuracy and mastery movement in MVP; assessment-to-assessment improvement is v1.1. |
 
-| E.5 gap                    | Resolution                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------- |
-| 1. PDF/text support        | MVP ships pasted text; PDF ingestion is v1.2. The spec's must-have is satisfied by text.          |
-| 2. Flashcards, saved notes | v1.1/v1.2 per §20; explicitly not MVP.                                                            |
-| 3. Burmese-first UI        | MVP task 1.21 adds a Burmese/English string catalogue for onboarding and navigation only.         |
-| 4. Question types          | MVP = MCQ, TRUE_FALSE, FILL_BLANK; spec §4.5 annotated accordingly.                               |
-| 5. Learning metrics        | Funnel + attempts/accuracy/mastery movement in MVP; assessment-to-assessment improvement is v1.1. |
-
-MVP excludes, by decision: Physics and Chemistry bodies, study plans, gamification, the admin application, PDF ingestion, short-answer and matching question types, translate, daily practice, staged rollout, and a pen test. Each is scheduled in [§20](#20-post-v1-roadmap) or its phase and must not be pulled into MVP without removing something of equal size ([Appendix C](#appendix-c--working-agreements)).
+MVP excludes, by decision: Physics and Chemistry bodies, study plans, gamification, the admin application, PDF ingestion, short-answer and matching questions, translate, daily practice, staged rollout and a pen test. Each is scheduled in [§20](#20-post-v1-roadmap) or its phase, and must not be pulled into MVP without removing something of equal size ([Appendix C](#appendix-c--working-agreements)).

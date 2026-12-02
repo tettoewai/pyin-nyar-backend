@@ -42,7 +42,9 @@ export class ChapterAdminController {
     return this.chapterService.create(body);
   }
 
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  // Tighten the 60s ("long") bucket to 5 requests/minute; the short and
+  // medium buckets registered in AppModule still apply.
+  @Throttle({ long: { limit: 5, ttl: 60000 } })
   @Patch("move")
   @Roles("ADMIN")
   reorder(@Body() body: MoveChapterDto) {

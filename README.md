@@ -8,8 +8,10 @@ NestJS + Prisma (PostgreSQL) API for the Pyin Nyar app — auth (OTP + JWT sessi
 - [Prisma](https://www.prisma.io) 7 + PostgreSQL (`prisma/schema.prisma`)
 - Auth: `argon2` password hashing, JWT access/refresh tokens, OTP email challenges, revocable sessions
 - Email: [Resend](https://resend.com)
-- Tests: [Vitest](https://vitest.dev) (unit + e2e via supertest)
 - Lint: `oxlint`, format: `prettier`
+
+> **Testing policy:** this project deliberately ships **no automated test suite**.
+> Verification is manual (see [`docs/PLAN.md`](docs/PLAN.md) Appendix C).
 
 ## Prerequisites
 
@@ -67,12 +69,9 @@ pnpm run dev          # nest start --watch
 pnpm run build        # nest build
 pnpm run start:prod   # node dist/main
 pnpm run start:debug  # nest start --debug --watch
-pnpm run lint         # oxlint --type-aware src/ test/
-pnpm run format       # prettier --write "src/**/*.ts" "test/**/*.ts"
-pnpm run test         # vitest run (unit)
-pnpm run test:watch   # vitest (watch)
-pnpm run test:cov     # vitest run --coverage
-pnpm run test:e2e     # vitest --config ./vitest.config.e2e.ts
+pnpm run lint         # oxlint --type-aware src/
+pnpm run format       # prettier --write "src/**/*.ts"
+pnpm run db:seed
 ```
 
 ## Seed data
@@ -160,7 +159,6 @@ prisma/
                      # Conversation/Message, Upload, Quiz/Question/Attempt/Answer,
                      # MasteryScore, StudyPlan, UsageLog
   migrations/
-test/                # e2e specs (vitest + supertest)
 ```
 
 Prisma 7 config: `prisma7.config.ts` (loads `.env` via `dotenv/config`).

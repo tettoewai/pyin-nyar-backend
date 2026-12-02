@@ -13,7 +13,8 @@ import { KycModule } from "@/kyc/kyc.module.js";
 import { CryptoModule } from "@/common/crypto.module.js";
 import { ProfileModule } from "@/profile/profile.module.js";
 import { QuizModule } from "@/quiz/quiz.module.js";
-import { RolesGuard } from "./auth/decorators/role.guard.js";
+import { RolesGuard } from "@/auth/decorators/role.guard.js";
+import { MulterModule } from "@nestjs/platform-express";
 
 @Module({
   imports: [
@@ -34,7 +35,17 @@ import { RolesGuard } from "./auth/decorators/role.guard.js";
         limit: 100,
       },
     ]),
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: (env: Record<string, unknown>) => {
+        if (env.NODE_ENV === "production" && env.OTP_DEV_LOG === "true") {
+          throw new Error(
+            "Refusing to boot: OTP_DEV_LOG=true is not allowed in production",
+          );
+        }
+        return env;
+      },
+    }),
     CryptoModule,
     PrismaModule,
     EmailModule,
@@ -44,6 +55,12 @@ import { RolesGuard } from "./auth/decorators/role.guard.js";
     KycModule,
     ProfileModule,
     QuizModule,
+    MulterModule.register({
+      limits: {
+        fileSize: 10 * 1024 * 1024, // 10 MB
+        files: 1, // Maximum number of files
+      },
+    }),
   ],
   controllers: [AppController],
   providers: [
