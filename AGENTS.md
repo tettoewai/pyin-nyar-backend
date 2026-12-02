@@ -50,13 +50,21 @@ A plausible fake is worse than an honest empty state, because it reads as finish
 
 - **Cheap to undo** — screen layout, mock data, a local helper, a name: decide now, don't agonize.
 - **Expensive to undo** — schema shape, public API contract, storage choice, a dependency: wait for evidence.
-- **Invariants** — authz checks, PII encryption, input validation, error handling, tests around behaviour: *not* premature. Do these immediately; they keep options open rather than closing them.
+- **Invariants** — authz checks, PII encryption, input validation, error handling, tests around behaviour: _not_ premature. Do these immediately; they keep options open rather than closing them.
 
 ## R6 — Documents are a backlog, not a build order
 
 `docs/PLAN.md` and `docs/FEATURE-SPEC.md` are candidates, not commitments. A phase is started only when its slice is next in the queue, not because the document is ordered that way.
 
 A document that claims something works, or is fixed, must be re-verified against the tree before you rely on it. Docs go stale: `docs/PLAN.md` still lists D19 as a critical boot failure, but `src/email/email.service.ts` has already replaced the injected `Logger` with a field.
+
+## R7 — Vercel is the CI
+
+Deploys are built by Vercel on push. Do **not** add `.github/workflows/`, GitHub Actions, or a separate lint, typecheck or test stage.
+
+- Vercel runs `install` then `build`, nothing else. A check only blocks a deploy if it is inside the `build` script.
+- `content:lint` cannot gate a deploy: `curriculum/` is untracked, so Vercel never sees it. Run it locally before a seed or publish.
+- The native app is built by EAS, not Vercel. Run `tsc --noEmit` and `expo lint` before merging.
 
 ## Review checklist
 
@@ -73,4 +81,4 @@ Paste into the PR description and answer honestly:
 - It is not against tests, types, validation, error handling, logging, or CI.
 - It is not against design documents or planning.
 - It is not permission to delete or rewrite existing work.
-- It does not demand zero design. It demands *evidence*.
+- It does not demand zero design. It demands _evidence_.
