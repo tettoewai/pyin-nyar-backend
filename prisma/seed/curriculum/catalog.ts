@@ -15,7 +15,14 @@ export interface SubjectDefinition {
   file: string;
 }
 
-/** The five Grade 12 GMS bundles provided in the workspace `curriculum/` folder. */
+/**
+ * The five Grade 12 GMS bundles provided in the workspace `curriculum/` folder.
+ *
+ * DEV FIXTURE — never published. These bundles carry a Ministry copyright
+ * notice, so they exist only to exercise the import pipeline. The shipping
+ * corpus is chosen later (see docs/adr/0001-curriculum-source.md); replacing it
+ * means new strategies in `extract.ts`, not a new catalog shape.
+ */
 export const GRADE_12_SUBJECTS: SubjectDefinition[] = [
   {
     name: "Myanmar",
